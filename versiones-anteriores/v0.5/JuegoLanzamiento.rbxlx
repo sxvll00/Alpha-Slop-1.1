@@ -1,0 +1,4369 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Item class="Workspace" referent="RBX0"><Properties><string name="Name">Workspace</string></Properties>
+<Item class="Part" referent="RBX1"><Properties><string name="Name">Baseplate</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>0</X><Y>-8</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>512</X><Y>16</Y><Z>512</Z></Vector3><Color3uint8 name="Color3uint8">4284193356</Color3uint8></Properties></Item>
+<Item class="SpawnLocation" referent="RBX2"><Properties><string name="Name">SpawnLocation</string><bool name="Anchored">true</bool><CoordinateFrame name="CFrame"><X>2.5</X><Y>0.8</Y><Z>-50</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3><Color3uint8 name="Color3uint8">4294945280</Color3uint8><int name="Duration">0</int></Properties></Item>
+</Item>
+<Item class="ReplicatedStorage" referent="RBX3"><Properties><string name="Name">ReplicatedStorage</string></Properties>
+<Item class="ModuleScript" referent="RBX4"><Properties><string name="Name">Config</string><ProtectedString name="Source"><![CDATA[-- ModuleScript: ReplicatedStorage/Config
+-- Todos los números de balance del juego viven aquí. Cambia valores sin tocar la lógica.
+
+local Config = {}
+
+-- ===================== STATS =====================
+-- Cada clic en "Entrenar" suma esta cantidad base (antes de multiplicadores).
+Config.Stats = {
+	Fuerza   = { base = 1, descripcion = "Altura del lanzamiento" },
+	Agilidad = { base = 1, descripcion = "Velocidad de lanzamiento y altura extra" },
+	Dureza   = { base = 1, descripcion = "Fuerza de rotura al caer" },
+}
+
+Config.TrainCooldown = 0.15 -- segundos mínimos entre clics de entrenamiento (anti-autoclicker, ~6 clics/s)
+
+-- ===================== LANZAMIENTO =====================
+Config.Throw = {
+	BaseCooldown = 3,        -- segundos entre lanzamientos con 0 agilidad
+	MinCooldown = 0.6,       -- límite inferior
+	VisualMaxStuds = 400,    -- altura visual máxima en el cliente (la altura "real" puede ser mayor)
+}
+
+-- ===================== REBIRTH =====================
+Config.Rebirth = {
+	-- Coste: Fuerza+Agilidad+Dureza totales necesarias = BaseCost * (Growth ^ rebirths)
+	BaseCost = 1000,
+	Growth = 2.5,
+	MultPerRebirth = 0.5, -- cada rebirth +50% al entrenamiento
+}
+
+-- ===================== RAREZAS =====================
+-- tier se usa en la fórmula de suerte: cuanto mayor el tier, más la beneficia la suerte.
+Config.Rarities = {
+	Comun      = { tier = 0, label = "Común", color = Color3.fromRGB(200, 200, 200) },
+	Raro       = { tier = 1, label = "Raro", color = Color3.fromRGB(80, 160, 255) },
+	Epico      = { tier = 2, label = "Épico", color = Color3.fromRGB(170, 80, 255) },
+	Legendario = { tier = 3, label = "Legendario", color = Color3.fromRGB(255, 180, 40) },
+	Mitico     = { tier = 4, label = "Mítico", color = Color3.fromRGB(255, 60, 90) },
+	Secreto    = { tier = 5, label = "Secreto", color = Color3.fromRGB(20, 20, 20) },
+}
+
+-- ===================== BIOMAS =====================
+-- reqAltura: altura media necesaria para que el bioma "rinda" (suerte = 1 cuando alturaTotal == reqAltura).
+-- unlock: altura máxima (récord) que necesitas haber alcanzado para desbloquear el bioma.
+-- weight: peso base de cada mascota. mult: multiplicador de stats que da al equiparla.
+-- icon: emoji provisional. Cuando tengas imágenes propias pon "rbxassetid://123456" y la UI mostrará la imagen.
+Config.Biomes = {
+	{
+		id = "Pradera", icon = "🌿", unlock = 0, reqAltura = 50,
+		pets = {
+			{ name = "Conejo",        rarity = "Comun",      weight = 600, mult = 1.05, icon = "🐰" },
+			{ name = "Pollito",       rarity = "Comun",      weight = 300, mult = 1.08, icon = "🐥" },
+			{ name = "Zorro",         rarity = "Raro",       weight = 80,  mult = 1.15, icon = "🦊" },
+			{ name = "Ciervo",        rarity = "Epico",      weight = 15,  mult = 1.30, icon = "🦌" },
+			{ name = "Unicornio",     rarity = "Legendario", weight = 4,   mult = 1.60, icon = "🦄" },
+			{ name = "Trébol Vivo",   rarity = "Mitico",     weight = 0.8, mult = 2.20, icon = "🍀" },
+		},
+	},
+	{
+		id = "Desierto", icon = "🏜️", unlock = 300, reqAltura = 400,
+		pets = {
+			{ name = "Escorpión",     rarity = "Comun",      weight = 600, mult = 1.25, icon = "🦂" },
+			{ name = "Camello",       rarity = "Comun",      weight = 300, mult = 1.30, icon = "🐫" },
+			{ name = "Fénec",         rarity = "Raro",       weight = 80,  mult = 1.45, icon = "🐾" },
+			{ name = "Esfinge",       rarity = "Epico",      weight = 15,  mult = 1.80, icon = "🗿" },
+			{ name = "Escarabajo Sol",rarity = "Legendario", weight = 4,   mult = 2.50, icon = "🐞" },
+			{ name = "Faraón Momia",  rarity = "Mitico",     weight = 0.8, mult = 3.50, icon = "👑" },
+		},
+	},
+	{
+		id = "Tundra", icon = "❄️", unlock = 2500, reqAltura = 3000,
+		pets = {
+			{ name = "Pingüino",      rarity = "Comun",      weight = 600, mult = 1.8, icon = "🐧" },
+			{ name = "Foca",          rarity = "Comun",      weight = 300, mult = 1.9, icon = "🐳" },
+			{ name = "Lobo Ártico",   rarity = "Raro",       weight = 80,  mult = 2.3, icon = "🐺" },
+			{ name = "Yeti",          rarity = "Epico",      weight = 15,  mult = 3.0, icon = "🦍" },
+			{ name = "Fénix de Hielo",rarity = "Legendario", weight = 4,   mult = 4.5, icon = "🐦" },
+			{ name = "Mamut Eterno",  rarity = "Mitico",     weight = 0.8, mult = 7.0, icon = "🐘" },
+		},
+	},
+	{
+		id = "Volcan", icon = "🌋", unlock = 20000, reqAltura = 25000,
+		pets = {
+			{ name = "Salamandra",    rarity = "Comun",      weight = 600, mult = 3, icon = "🦎" },
+			{ name = "Golem de Lava", rarity = "Raro",       weight = 100, mult = 4, icon = "💎" },
+			{ name = "Dragón Rojo",   rarity = "Epico",      weight = 18,  mult = 6, icon = "🐉" },
+			{ name = "Ifrit",         rarity = "Legendario", weight = 4,   mult = 10, icon = "🔥" },
+			{ name = "Titán Magma",   rarity = "Mitico",     weight = 0.8, mult = 16, icon = "🌋" },
+		},
+	},
+	{
+		id = "Cosmos", icon = "🌌", unlock = 200000, reqAltura = 250000,
+		pets = {
+			{ name = "Alien",         rarity = "Comun",      weight = 600, mult = 6, icon = "👽" },
+			{ name = "Cometa",        rarity = "Raro",       weight = 100, mult = 9, icon = "☄️" },
+			{ name = "Nebulosa",      rarity = "Epico",      weight = 18,  mult = 14, icon = "🌌" },
+			{ name = "Agujero Negro", rarity = "Legendario", weight = 4,   mult = 25, icon = "🕳️" },
+			{ name = "Dios Estelar",  rarity = "Mitico",     weight = 0.8, mult = 45, icon = "✨" },
+			{ name = "???",           rarity = "Secreto",    weight = 0.002, mult = 100, icon = "❓" },
+		},
+	},
+}
+
+-- ===================== SUERTE =====================
+Config.Luck = {
+	-- suerte = sqrt(puntuación / reqAltura del bioma), limitada entre MinLuck y MaxLuck
+	-- peso_final = peso_base * (suerte ^ (tier * LuckPower))
+	LuckPower = 0.7,
+	MinLuck = 0.3,
+	MaxLuck = 4, -- tope: aunque estés muy sobrado, el Mítico sigue siendo ~1/40 y te conviene subir de bioma
+}
+
+Config.MaxEquippedPets = 3
+Config.MaxInventory = 100
+
+-- ===================== MONEDAS =====================
+-- Cada lanzamiento da monedas = max(1, floor(sqrt(puntuación) * CoinMult)). Sirven para comprar objetos lanzables.
+Config.CoinMult = 1
+
+-- ===================== OBJETOS LANZABLES =====================
+-- luck: multiplica la suerte (se aplica DESPUÉS del tope MaxLuck). height: multiplica la altura.
+-- cost en monedas. El orden importa: solo puedes comprar el siguiente de la lista.
+Config.Throwables = {
+	{ id = "Huevo",          icon = "🥚", cost = 0,         luck = 1.00, height = 1.00, color = Color3.fromRGB(255, 240, 200) },
+	{ id = "Caja",           icon = "📦", cost = 500,       luck = 1.15, height = 1.10, color = Color3.fromRGB(160, 110, 60) },
+	{ id = "Cofre",          icon = "💼", cost = 10000,     luck = 1.35, height = 1.25, color = Color3.fromRGB(200, 150, 40) },
+	{ id = "Huevo Dorado",   icon = "🌟", cost = 250000,    luck = 1.60, height = 1.45, color = Color3.fromRGB(255, 210, 40) },
+	{ id = "Meteorito",      icon = "☄️", cost = 10000000,  luck = 2.00, height = 1.75, color = Color3.fromRGB(120, 60, 200) },
+}
+
+-- ===================== MAPA (la granja por zonas) =====================
+-- Vista desde arriba (el norte es -Z, el este es +X). La valla va de X -150..150 y Z -120..120.
+--
+--   +------------------+---------------------+---------------------------+
+--   |  🏪 MERCADO      |   🏠 LOBBY          |  🏋️ ZONA DE ENTRENAMIENTO  |
+--   |  tienda, ranking |   spawn, caminos    |  💪 gimnasio (izquierda)   |
+--   |  y compras       |   y teletransportes |  🛡️ cascada (fondo, centro)|
+--   +----+-----+-----+-+--------------------+  ⚡ agilidad (derecha)     |
+--   | 🐾1 | 🐾2 | 🐾3 | 🐾4  granjas de mascotas |                          |
+--   +----+-----+-----+-----------------------+---------------------------+
+--
+-- center/size: rectángulos en el suelo (se ignora la altura). Sirven para colocar cosas y para los carteles.
+Config.Map = {
+	HalfX = 150, -- la valla va de -HalfX a HalfX
+	HalfZ = 120,
+	Areas = {
+		Mercado       = { name = "Mercado",                icon = "🏪", center = Vector3.new(-102.5, 0, -60), size = Vector3.new(95, 0, 120) },
+		Lobby         = { name = "Lobby",                  icon = "🏠", center = Vector3.new(2.5, 0, -60),    size = Vector3.new(115, 0, 120) },
+		Entrenamiento = { name = "Zona de Entrenamiento",  icon = "🏋️", center = Vector3.new(105, 0, 0),       size = Vector3.new(90, 0, 240) },
+		Granjas       = { name = "Granjas de Mascotas",    icon = "🐾", center = Vector3.new(-45, 0, 60),     size = Vector3.new(210, 0, 120) },
+	},
+	Spawn = Vector3.new(2.5, 0, -50), -- centro de la plaza del lobby
+	-- Destinos de los teletransportes (piedras mágicas del lobby y "volver al lobby" de cada zona).
+	-- "Granja" no está aquí: te lleva a la entrada de TU parcela.
+	Teleports = {
+		Lobby = Vector3.new(2.5, 0, -38),
+		Mercado = Vector3.new(-70, 0, -50),
+		Entrenamiento = Vector3.new(76, 0, -28),
+	},
+}
+
+-- ===================== ZONAS DE ENTRENAMIENTO =====================
+-- Solo entrenas una stat si estás DENTRO de su zona. Fuera de las zonas, los clics no dan nada.
+-- Las tres están dentro de la Zona de Entrenamiento (derecha del mapa): la cascada al fondo en el centro,
+-- el gimnasio a la izquierda (norte) y la pista de agilidad a la derecha (sur), entrando desde el lobby.
+Config.Zones = {
+	Fuerza   = { name = "Gimnasio de la Granja", icon = "💪", center = Vector3.new(107, 0, -80), size = Vector3.new(78, 0, 70) },
+	Agilidad = { name = "Pista de Agilidad",     icon = "⚡", center = Vector3.new(107, 0, 80),  size = Vector3.new(78, 0, 70) },
+	Dureza   = { name = "Cascada del Maestro",   icon = "🛡️", center = Vector3.new(123, 0, 0),   size = Vector3.new(50, 0, 84) },
+}
+
+-- ===================== GRANJAS DE MASCOTAS =====================
+-- Cada jugador recibe una parcela al entrar (hay Plots parcelas; si el servidor está lleno, se queda sin granja).
+-- Pon el "Max Players" del juego igual a Plots para que todo el mundo tenga la suya.
+-- Aforo = BaseCapacity + FarmLevel * CapacityPerLevel. FarmLevel se guarda en los datos del jugador y empieza en 0.
+-- Para activar las mejoras en el futuro, rellena UpgradeCosts (monedas de cada nivel) y MaxLevel.
+Config.PetFarm = {
+	Plots = 4,
+	BaseCapacity = 10,
+	CapacityPerLevel = 5,
+	MaxLevel = 0,          -- 0 = mejoras desactivadas de momento
+	UpgradeCosts = {},     -- p.ej. { 50000, 500000, 5000000 }
+	AutoPlace = true,      -- las mascotas nuevas entran solas en la granja si hay hueco
+}
+
+Config.Training = {
+	ClickGain = 1,        -- cada clic dentro de la zona: +1 (× multiplicador de mascotas y rebirths)
+	EquipmentMult = 1.3,  -- usando un aparato de la zona: ×1,3
+	EquipmentRange = 10,  -- distancia máxima al aparato para que cuente (anti-trampas)
+}
+
+-- ===================== FUSIÓN =====================
+Config.Fusion = {
+	Amount = 5,          -- 5 mascotas iguales (no doradas) ...
+	GoldenMult = 1.5,    -- ... = 1 Dorada con mult * 1.5
+}
+
+-- ===================== LEADERBOARD GLOBAL =====================
+Config.Leaderboard = {
+	StoreName = "BestHeight_v1",
+	Top = 10,
+	Refresh = 60, -- segundos
+	Pos = Vector3.new(-141, 11, -60),    -- pared oeste del Mercado
+	LookAt = Vector3.new(-100, 11, -60), -- el cartel mira hacia la plaza del Mercado
+}
+
+-- ===================== GAMEPASSES =====================
+-- Pon aquí los IDs reales de tus gamepasses. Con 0 la función es GRATIS (útil para probar en Studio).
+Config.GamePasses = {
+	AutoTrain = 0,
+	AutoThrow = 0,
+}
+Config.AutoTrainInterval = 0.5 -- el auto entrena más lento que clicar a mano
+
+return Config
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX5"><Properties><string name="Name">Formulas</string><ProtectedString name="Source"><![CDATA[-- ModuleScript: ReplicatedStorage/Formulas
+-- Fórmulas puras (sin estado). Las usa el servidor para calcular y el cliente para mostrar previsiones.
+
+local Config = require(script.Parent:WaitForChild("Config"))
+
+local Formulas = {}
+
+-- Multiplicador de entrenamiento: rebirths + mascotas equipadas (se suman, no se multiplican,
+-- para que los números no exploten demasiado rápido).
+function Formulas.TrainMultiplier(rebirths: number, equippedMults: { number }): number
+	local petBonus = 0
+	for _, m in ipairs(equippedMults) do
+		petBonus += (m - 1)
+	end
+	return (1 + rebirths * Config.Rebirth.MultPerRebirth) * (1 + petBonus)
+end
+
+-- Altura base del objeto (en studs "lógicos").
+-- Fuerza es el motor principal; Agilidad da hasta x2 extra con rendimientos decrecientes.
+function Formulas.Height(fuerza: number, agilidad: number): number
+	local agiBonus = 1 + agilidad / (agilidad + 500)
+	return 10 * (1 + fuerza) ^ 0.6 * agiBonus
+end
+
+-- Factor de rotura: cuánto "revienta" el objeto al caer. Lo sube la Dureza.
+function Formulas.BreakFactor(dureza: number): number
+	return 1 + math.sqrt(dureza) / 20
+end
+
+-- Puntuación del lanzamiento = altura * rotura. Es lo que decide la suerte.
+function Formulas.ThrowScore(height: number, breakFactor: number): number
+	return height * breakFactor
+end
+
+-- Suerte relativa al bioma: 1 = "nivel justo", >1 = sobrado, <1 = te falta poder.
+function Formulas.Luck(score: number, biomeReq: number): number
+	return math.clamp(math.sqrt(score / biomeReq), Config.Luck.MinLuck, Config.Luck.MaxLuck)
+end
+
+-- Tiempo entre lanzamientos (Agilidad lo reduce).
+function Formulas.ThrowCooldown(agilidad: number): number
+	local cd = Config.Throw.BaseCooldown / (1 + math.sqrt(agilidad) / 10)
+	return math.max(Config.Throw.MinCooldown, cd)
+end
+
+function Formulas.RebirthCost(rebirths: number): number
+	return math.floor(Config.Rebirth.BaseCost * Config.Rebirth.Growth ^ rebirths)
+end
+
+-- Pesos finales de cada mascota del bioma con una suerte dada.
+function Formulas.PetWeights(biome, luck: number)
+	local weights, total = {}, 0
+	for i, pet in ipairs(biome.pets) do
+		local tier = Config.Rarities[pet.rarity].tier
+		local w = pet.weight * luck ^ (tier * Config.Luck.LuckPower)
+		weights[i] = w
+		total += w
+	end
+	return weights, total
+end
+
+-- Probabilidad (0-1) de cada mascota; útil para mostrar "1 en X" en la UI.
+function Formulas.PetChances(biome, luck: number)
+	local weights, total = Formulas.PetWeights(biome, luck)
+	local chances = {}
+	for i, w in ipairs(weights) do
+		chances[i] = w / total
+	end
+	return chances
+end
+
+function Formulas.RollPet(biome, luck: number, rng: Random)
+	local weights, total = Formulas.PetWeights(biome, luck)
+	local roll = rng:NextNumber() * total
+	for i, w in ipairs(weights) do
+		roll -= w
+		if roll <= 0 then
+			return biome.pets[i]
+		end
+	end
+	return biome.pets[#biome.pets]
+end
+
+function Formulas.GetBiome(id: string)
+	for index, biome in ipairs(Config.Biomes) do
+		if biome.id == id then
+			return biome, index
+		end
+	end
+	return nil
+end
+
+function Formulas.FindPet(name: string)
+	for _, biome in ipairs(Config.Biomes) do
+		for _, pet in ipairs(biome.pets) do
+			if pet.name == name then
+				return pet, biome
+			end
+		end
+	end
+	return nil
+end
+
+-- Multiplicador real de una mascota guardada ({ name, golden }).
+function Formulas.OwnedPetMult(owned): number
+	local pet = Formulas.FindPet(owned.name)
+	if not pet then
+		return 1
+	end
+	return owned.golden and pet.mult * Config.Fusion.GoldenMult or pet.mult
+end
+
+function Formulas.Coins(score: number): number
+	return math.max(1, math.floor(math.sqrt(score) * Config.CoinMult))
+end
+
+function Formulas.GetThrowable(id: string)
+	for index, t in ipairs(Config.Throwables) do
+		if t.id == id then
+			return t, index
+		end
+	end
+	return Config.Throwables[1], 1
+end
+
+-- ¿En la zona de qué stat está esta posición? Devuelve "Fuerza"/"Agilidad"/"Dureza" o nil.
+function Formulas.ZoneAt(position: Vector3)
+	for stat, zone in pairs(Config.Zones) do
+		local d = position - zone.center
+		if math.abs(d.X) <= zone.size.X / 2 and math.abs(d.Z) <= zone.size.Z / 2 then
+			return stat
+		end
+	end
+	return nil
+end
+
+-- 1234567 -> "1.23M"
+function Formulas.Abbrev(n: number): string
+	local suffixes = { "", "K", "M", "B", "T", "Qa", "Qi" }
+	local i = 1
+	while math.abs(n) >= 1000 and i < #suffixes do
+		n /= 1000
+		i += 1
+	end
+	if i == 1 then
+		return tostring(math.floor(n))
+	end
+	return string.format("%.2f%s", n, suffixes[i])
+end
+
+return Formulas
+]]></ProtectedString></Properties></Item>
+</Item>
+<Item class="ServerScriptService" referent="RBX6"><Properties><string name="Name">ServerScriptService</string></Properties>
+<Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">DataManager</string><ProtectedString name="Source"><![CDATA[-- ModuleScript: ServerScriptService/DataManager
+-- Carga/guarda los datos de cada jugador en DataStore. Autosave cada 2 min y al salir/cerrar.
+-- NOTA: en Studio activa Game Settings > Security > "Enable Studio Access to API Services".
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local STORE_NAME = "PlayerData_v1" -- cambia la versión si quieres resetear a todos
+local AUTOSAVE_INTERVAL = 120
+
+-- pcall: en un sitio sin publicar GetDataStore puede fallar; entonces store queda nil y Load usa datos temporales.
+local okStore, store = pcall(DataStoreService.GetDataStore, DataStoreService, STORE_NAME)
+if not okStore then
+	store = nil
+end
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("Config"))
+local okBoard, leaderboardStore = pcall(DataStoreService.GetOrderedDataStore, DataStoreService, Config.Leaderboard.StoreName)
+if not okBoard then
+	leaderboardStore = nil
+end
+
+local DataManager = {}
+DataManager.Profiles = {} -- [player] = data
+DataManager.NoSave = {}   -- [player] = true si jugamos sin DataStore (solo en Studio)
+
+local function defaultData()
+	return {
+		Fuerza = 0,
+		Agilidad = 0,
+		Dureza = 0,
+		Rebirths = 0,
+		BestHeight = 0,
+		TotalThrows = 0,
+		Biome = "Pradera",
+		Pets = {},      -- { { id = "abc", name = "Conejo" }, ... }
+		Equipped = {},  -- { "abc", ... }
+		Coins = 0,
+		ThrowableLevel = 1, -- índice en Config.Throwables del mejor objeto comprado (siempre usas el mejor)
+		FarmPets = {},  -- ids de las mascotas que viven en tu granja (máximo = aforo, ver Config.PetFarm)
+		FarmLevel = 0,  -- mejoras de aforo de la granja (de momento siempre 0)
+		FarmInit = false, -- la primera vez se rellena la granja con tus mejores mascotas
+	}
+end
+
+-- Rellena campos nuevos si actualizas el juego y los datos viejos no los tienen.
+local function reconcile(data)
+	for k, v in pairs(defaultData()) do
+		if data[k] == nil then
+			data[k] = v
+		end
+	end
+	return data
+end
+
+local function retry(fn)
+	local attempts = RunService:IsStudio() and 1 or 3
+	for attempt = 1, attempts do
+		local ok, result = pcall(fn)
+		if ok then
+			return true, result
+		end
+		warn("[DataManager] intento " .. attempt .. " falló: " .. tostring(result))
+		if attempt < attempts then
+			task.wait(attempt)
+		end
+	end
+	return false
+end
+
+function DataManager.Load(player: Player)
+	local key = "u_" .. player.UserId
+	local ok, data = retry(function()
+		return store:GetAsync(key)
+	end)
+	if not ok then
+		if RunService:IsStudio() then
+			-- En Studio sin publicar / sin API Services: jugamos con datos nuevos y NO guardamos.
+			warn("[DataManager] DataStore no disponible en Studio: datos temporales (no se guardarán). " ..
+				"Publica el juego y activa Game Settings > Security > Enable Studio Access to API Services.")
+			DataManager.NoSave[player] = true
+			data = nil
+		else
+			-- En el juego real, si no se pudo leer, no dejamos jugar para no sobrescribir datos buenos con vacíos.
+			player:Kick("No se pudieron cargar tus datos. Vuelve a entrar en un momento.")
+			return nil
+		end
+	end
+	data = reconcile(data or defaultData())
+	DataManager.Profiles[player] = data
+	return data
+end
+
+function DataManager.Save(player: Player)
+	local data = DataManager.Profiles[player]
+	if not data or DataManager.NoSave[player] then
+		return
+	end
+	local key = "u_" .. player.UserId
+	retry(function()
+		store:UpdateAsync(key, function()
+			return data
+		end)
+	end)
+	-- Leaderboard global (OrderedDataStore solo admite enteros)
+	pcall(function()
+		leaderboardStore:SetAsync(key, math.floor(data.BestHeight))
+	end)
+end
+
+DataManager.LeaderboardStore = leaderboardStore
+
+function DataManager.Get(player: Player)
+	return DataManager.Profiles[player]
+end
+
+function DataManager.Release(player: Player)
+	DataManager.Save(player)
+	DataManager.Profiles[player] = nil
+	DataManager.NoSave[player] = nil
+end
+
+-- Autosave
+task.spawn(function()
+	while true do
+		task.wait(AUTOSAVE_INTERVAL)
+		for player in pairs(DataManager.Profiles) do
+			task.spawn(DataManager.Save, player)
+		end
+	end
+end)
+
+-- Guardar todo al cerrar el servidor
+game:BindToClose(function()
+	if RunService:IsStudio() then
+		task.wait(1)
+	end
+	local pending = 0
+	for player in pairs(DataManager.Profiles) do
+		pending += 1
+		task.spawn(function()
+			DataManager.Save(player)
+			pending -= 1
+		end)
+	end
+	local start = os.clock()
+	while pending > 0 and os.clock() - start < 25 do
+		task.wait(0.1)
+	end
+end)
+
+Players.PlayerRemoving:Connect(DataManager.Release)
+
+return DataManager
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX8"><Properties><string name="Name">MapBuilder</string><ProtectedString name="Source"><![CDATA[-- ModuleScript: ServerScriptService/MapBuilder
+-- Construye por código toda la granja, dividida en 4 zonas (ver el dibujo en Config.Map):
+--   🏠 LOBBY (centro arriba)        spawn, plaza, caminos con luces y piedras de viaje a cada zona
+--   🏪 MERCADO (arriba izquierda)   puestos de tienda, rebirth, gamepasses y biomas + ranking global
+--   🏋️ ENTRENAMIENTO (derecha)      💪 gimnasio (izquierda) · 🛡️ cascada (fondo, centro) · ⚡ agilidad (derecha)
+--   🐾 GRANJAS (abajo)              una parcela por jugador, donde viven sus mascotas
+-- Todo son Parts básicas para poder probar ya; cuando tengas modelos bonitos, sustitúyelos
+-- manteniendo los nombres y atributos que se explican abajo.
+--
+-- Aparatos de entrenamiento (workspace.Map.Equipment): Model con
+--   Atributos: Stat ("Fuerza"/"Agilidad"/"Dureza"), Label (texto), Anim ("run"/"climb"/"sit"/"idle"),
+--              Rep (efecto de cada repetición: "bob", "barbell", "tire", "step", "breathe", "splash", "stick", "wobble")
+--   Una Part "Spot" invisible: dónde se coloca tu personaje (posición y orientación) y donde está el ProximityPrompt.
+-- Puestos del Mercado (y el cartel de aforo de cada parcela): su ProximityPrompt lleva el atributo OpenWindow
+--   ("Tienda", "Rebirth", "Auto", "Biomas", "Mascotas") y el cliente abre esa ventana al usarlo.
+-- Piedras de viaje (workspace.Map.Teleports): Model con atributo Teleport ("Mercado", "Entrenamiento",
+--   "Lobby" o "Granja") y un ProximityPrompt. El servidor te lleva al destino.
+-- Parcelas (workspace.Map.Granjas.ParcelaN): atributo Plot = N, y las piezas "Entrada" (dónde apareces),
+--   "ZonaMascotas" (por dónde pasean), "CartelDueño" y "CartelAforo" (carteles que actualiza PetFarms).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+
+local MapBuilder = {}
+
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
+end
+
+local VERTICAL = CFrame.Angles(0, 0, math.rad(90)) -- los cilindros van en el eje X; esto los pone de pie
+local WOOD = rgb(140, 95, 55)
+local DARK_WOOD = rgb(110, 75, 40)
+local DIRT = rgb(170, 135, 90)
+local HEDGE = rgb(70, 140, 60)
+local HAY = rgb(225, 190, 90)
+
+local function part(parent, props)
+	local p = Instance.new("Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Material = Enum.Material.SmoothPlastic
+	for k, v in pairs(props) do
+		p[k] = v
+	end
+	p.Parent = parent
+	return p
+end
+
+-- Herramientas para construir dentro de un "marco" (CFrame): así una zona entera se gira o se mueve
+-- cambiando solo su marco. Dentro de cada zona, -Z es "al fondo" y +Z es "hacia la entrada".
+local function tools(F)
+	local t = {}
+	-- Caja apoyada en el suelo: pos = centro de la base (en coordenadas del marco)
+	function t.block(parent, name, size, pos, color, material, extra)
+		local props = { Name = name, Size = size, CFrame = F * CFrame.new(pos + Vector3.new(0, size.Y / 2, 0)),
+			Color = color, Material = material or Enum.Material.SmoothPlastic }
+		for k, v in pairs(extra or {}) do
+			props[k] = v
+		end
+		return part(parent, props)
+	end
+	function t.cyl(parent, name, height, diameter, basePos, color, material)
+		return part(parent, { Name = name, Shape = Enum.PartType.Cylinder, Size = Vector3.new(height, diameter, diameter),
+			CFrame = F * CFrame.new(basePos + Vector3.new(0, height / 2, 0)) * VERTICAL, Color = color,
+			Material = material or Enum.Material.SmoothPlastic })
+	end
+	-- Part con el CFrame en coordenadas del marco
+	function t.part(parent, props)
+		props.CFrame = F * props.CFrame
+		return part(parent, props)
+	end
+	function t.cf(cf)
+		return F * cf
+	end
+	function t.at(x, y, z)
+		return F * CFrame.new(x, y, z)
+	end
+	function t.lookAt(a, b)
+		return F * CFrame.lookAt(a, b)
+	end
+	function t.p(v)
+		return F:PointToWorldSpace(v)
+	end
+	return t
+end
+
+local W = tools(CFrame.new()) -- coordenadas del mundo
+
+-- Cartel. texts: un texto (en las dos caras) o una tabla { [Enum.NormalId.X] = "texto", ... } para textos distintos por cara.
+local function sign(parent, texts, cframe, size, bg, textColor)
+	local board = part(parent, { Name = "Cartel", Size = size, CFrame = cframe, Color = bg or rgb(120, 80, 45),
+		Material = Enum.Material.WoodPlanks })
+	if typeof(texts) == "string" then
+		texts = { [Enum.NormalId.Front] = texts, [Enum.NormalId.Back] = texts }
+	end
+	for face, text in pairs(texts) do
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = face
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 40
+		sg.Parent = board
+		local l = Instance.new("TextLabel")
+		l.Name = "Texto"
+		l.Size = UDim2.fromScale(1, 1)
+		l.BackgroundTransparency = 1
+		l.Text = text
+		l.TextScaled = true
+		l.Font = Enum.Font.FredokaOne
+		l.TextColor3 = textColor or Color3.new(1, 1, 1)
+		l.TextStrokeTransparency = 0
+		l.Parent = sg
+	end
+	return board
+end
+
+-- Texto flotante (siempre mira a la cámara)
+local function floatingLabel(adornee, text, color, height, width)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "Etiqueta"
+	bb.Size = UDim2.fromScale(width or 10, 2.2)
+	bb.StudsOffset = Vector3.new(0, height or 4, 0)
+	bb.MaxDistance = 140
+	bb.LightInfluence = 0
+	bb.Parent = adornee
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.fromScale(1, 1)
+	l.BackgroundTransparency = 1
+	l.Text = text
+	l.TextScaled = true
+	l.Font = Enum.Font.FredokaOne
+	l.TextColor3 = color or Color3.new(1, 1, 1)
+	l.TextStrokeTransparency = 0
+	l.Parent = bb
+	return bb
+end
+
+-- Arco de entrada (dos postes + cartel). cf: centro del arco en el suelo; los postes van en su eje X.
+local function arch(parent, text, cf, color, width)
+	local half = (width or 16) / 2
+	for _, x in ipairs({ -half, half }) do
+		W.block(parent, "Poste", Vector3.new(1.4, 13, 1.4), (cf * CFrame.new(x, 0, 0)).Position, DARK_WOOD, Enum.Material.Wood)
+	end
+	return sign(parent, text, cf * CFrame.new(0, 12.5, 0), Vector3.new(half * 2 + 2, 3.6, 0.6), color, Color3.new(1, 1, 1))
+end
+
+-- Seto (separador bajo entre zonas) a lo largo de X (con z fijo) o de Z (con x fijo), dejando huecos { {a, b}, ... }.
+local function hedgeLine(parent, axis, fixed, from, to, gaps)
+	local segments = { { from, to } }
+	for _, g in ipairs(gaps or {}) do
+		local nextSegs = {}
+		for _, s in ipairs(segments) do
+			if g[2] <= s[1] or g[1] >= s[2] then
+				table.insert(nextSegs, s)
+			else
+				if g[1] > s[1] then
+					table.insert(nextSegs, { s[1], g[1] })
+				end
+				if g[2] < s[2] then
+					table.insert(nextSegs, { g[2], s[2] })
+				end
+			end
+		end
+		segments = nextSegs
+	end
+	for _, s in ipairs(segments) do
+		local len, mid = s[2] - s[1], (s[1] + s[2]) / 2
+		if len > 0.5 then
+			if axis == "X" then
+				W.block(parent, "Seto", Vector3.new(len, 3.2, 2.4), Vector3.new(mid, 0, fixed), HEDGE, Enum.Material.LeafyGrass)
+			else
+				W.block(parent, "Seto", Vector3.new(2.4, 3.2, len), Vector3.new(fixed, 0, mid), HEDGE, Enum.Material.LeafyGrass)
+			end
+		end
+	end
+end
+
+-- Valla de madera rectangular con una puerta en el lado norte (-Z).
+local function fenceRect(parent, c, sx, sz, gateWidth)
+	local hx, hz = sx / 2, sz / 2
+	local gate = (gateWidth or 0) / 2
+	local function post(x, z)
+		W.block(parent, "Valla", Vector3.new(0.8, 4, 0.8), Vector3.new(x, 0, z), WOOD, Enum.Material.Wood)
+	end
+	local function rail(a, b)
+		local mid, d = (a + b) / 2, b - a
+		for _, y in ipairs({ 1.6, 3.2 }) do
+			part(parent, { Name = "Tabla", Size = Vector3.new(math.max(math.abs(d.X), 0.35), 0.4, math.max(math.abs(d.Z), 0.35)),
+				CFrame = CFrame.new(mid.X, y, mid.Z), Color = WOOD, Material = Enum.Material.Wood })
+		end
+	end
+	rail(Vector3.new(c.X - hx, 0, c.Z - hz), Vector3.new(c.X - gate, 0, c.Z - hz))
+	rail(Vector3.new(c.X + gate, 0, c.Z - hz), Vector3.new(c.X + hx, 0, c.Z - hz))
+	rail(Vector3.new(c.X - hx, 0, c.Z + hz), Vector3.new(c.X + hx, 0, c.Z + hz))
+	rail(Vector3.new(c.X - hx, 0, c.Z - hz), Vector3.new(c.X - hx, 0, c.Z + hz))
+	rail(Vector3.new(c.X + hx, 0, c.Z - hz), Vector3.new(c.X + hx, 0, c.Z + hz))
+	for x = -hx, hx, 6 do
+		if math.abs(x) >= gate then
+			post(c.X + x, c.Z - hz)
+		end
+		post(c.X + x, c.Z + hz)
+	end
+	for z = -hz, hz, 6 do
+		post(c.X - hx, c.Z + z)
+		post(c.X + hx, c.Z + z)
+	end
+	post(c.X - gate, c.Z - hz)
+	post(c.X + gate, c.Z - hz)
+end
+
+local function tree(parent, pos, rng, i)
+	local h = rng:NextNumber(7, 11)
+	W.block(parent, "Tronco" .. i, Vector3.new(1.8, h, 1.8), pos, rgb(105, 70, 40), Enum.Material.Wood)
+	local leaf = rgb(60, 150, 60):Lerp(rgb(100, 180, 70), rng:NextNumber())
+	part(parent, { Name = "Copa" .. i, Shape = Enum.PartType.Ball, Size = Vector3.one * rng:NextNumber(9, 12),
+		CFrame = CFrame.new(pos + Vector3.new(0, h + 2.5, 0)), Color = leaf, Material = Enum.Material.Grass })
+end
+
+-- Farola con luz
+local function lamp(parent, pos, color)
+	color = color or rgb(255, 220, 150)
+	W.block(parent, "Farola", Vector3.new(0.6, 8, 0.6), pos, rgb(60, 60, 70), Enum.Material.Metal)
+	local bulb = W.block(parent, "Bombilla", Vector3.new(1.4, 1.4, 1.4), pos + Vector3.new(0, 8, 0), color, Enum.Material.Neon)
+	local pl = Instance.new("PointLight")
+	pl.Color = color
+	pl.Range = 18
+	pl.Brightness = 1.2
+	pl.Parent = bulb
+end
+
+-- Camino de tierra de a hasta b + puntos de luz del color de su destino ("sigue las luces")
+local function trail(parent, name, a, b, width, lightColor)
+	local d = b - a
+	local len = d.Magnitude
+	local mid = (a + b) / 2
+	part(parent, { Name = name, Size = Vector3.new(width, 0.25, len), CFrame = CFrame.lookAt(mid + Vector3.new(0, 0.125, 0),
+		b + Vector3.new(0, 0.125, 0)), Color = DIRT, Material = Enum.Material.Ground })
+	if lightColor then
+		local n = math.floor(len / 6)
+		for i = 1, n - 1 do
+			local p = a + d * (i / n)
+			part(parent, { Name = "Luz" .. name, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.15, 1.2, 1.2),
+				CFrame = CFrame.new(p + Vector3.new(0, 0.3, 0)) * VERTICAL, Color = lightColor, Material = Enum.Material.Neon,
+				CanCollide = false })
+		end
+	end
+end
+
+-- Persona hecha de bloques (el Maestro, los tenderos). Mira hacia -Z de su marco.
+local function person(t, parent, base, robe, skin, hair, withBeard)
+	t.block(parent, "Pierna", Vector3.new(0.9, 2.4, 0.9), base + Vector3.new(-0.5, 0, 0), robe, Enum.Material.Fabric)
+	t.block(parent, "Pierna", Vector3.new(0.9, 2.4, 0.9), base + Vector3.new(0.5, 0, 0), robe, Enum.Material.Fabric)
+	t.block(parent, "Tunica", Vector3.new(2.4, 2.8, 1.4), base + Vector3.new(0, 2.4, 0), robe, Enum.Material.Fabric)
+	t.block(parent, "Cinturon", Vector3.new(2.5, 0.4, 1.5), base + Vector3.new(0, 2.6, 0), rgb(200, 170, 80))
+	t.block(parent, "Cabeza", Vector3.new(1.4, 1.4, 1.4), base + Vector3.new(0, 5.2, 0), skin)
+	if withBeard then
+		t.block(parent, "Barba", Vector3.new(1.2, 1.3, 0.4), base + Vector3.new(0, 4.4, -0.75), rgb(240, 240, 240))
+	end
+	t.block(parent, "Pelo", Vector3.new(1.5, 0.35, 1.5), base + Vector3.new(0, 6.6, 0), hair)
+	t.block(parent, "Brazo", Vector3.new(0.7, 2.4, 0.7), base + Vector3.new(-1.55, 2.6, 0), robe, Enum.Material.Fabric)
+	t.block(parent, "Brazo", Vector3.new(0.7, 2.4, 0.7), base + Vector3.new(1.55, 2.6, 0), robe, Enum.Material.Fabric)
+end
+
+local function prompt(parent, action, object, distance)
+	local p = Instance.new("ProximityPrompt")
+	p.ActionText = action
+	p.ObjectText = object
+	p.KeyboardKeyCode = Enum.KeyCode.E
+	p.HoldDuration = 0
+	p.MaxActivationDistance = distance or 9
+	p.RequiresLineOfSight = false
+	p.Parent = parent
+	return p
+end
+
+-- Crea un aparato: devuelve el Model. spotCF = dónde y cómo se coloca el jugador (en el mundo).
+local equipmentFolder
+local function equipment(name, stat, label, anim, rep, spotCF, actionText)
+	local model = Instance.new("Model")
+	model.Name = name
+	model:SetAttribute("Stat", stat)
+	model:SetAttribute("Label", label)
+	model:SetAttribute("Anim", anim)
+	model:SetAttribute("Rep", rep)
+	local spot = part(model, { Name = "Spot", Size = Vector3.new(2, 2, 1), CFrame = spotCF, Transparency = 1,
+		CanCollide = false, CanQuery = false, CanTouch = false })
+	prompt(spot, actionText, label .. "  (x" .. tostring(Config.Training.EquipmentMult) .. ")")
+	model.Parent = equipmentFolder
+	return model
+end
+
+-- Piedra de viaje: plataforma brillante + cristal flotante + ProximityPrompt.
+-- destination = clave de Config.Map.Teleports o "Granja" (tu parcela).
+local teleportFolder
+local teleportCount = 0
+local function teleportStone(destination, label, pos, color)
+	teleportCount += 1
+	local model = Instance.new("Model")
+	model.Name = "Viaje" .. teleportCount .. "_" .. destination
+	model:SetAttribute("Teleport", destination)
+	W.cyl(model, "Base", 0.5, 7, pos, rgb(120, 120, 130), Enum.Material.Slate)
+	W.cyl(model, "Anillo", 0.55, 5.6, pos, color, Enum.Material.Neon)
+	local crystal = part(model, { Name = "Cristal", Size = Vector3.new(1.6, 3, 1.6), Color = color, Material = Enum.Material.Neon,
+		CFrame = CFrame.new(pos + Vector3.new(0, 4.5, 0)) * CFrame.Angles(0, math.rad(45), math.rad(45)), CanCollide = false })
+	local pl = Instance.new("PointLight")
+	pl.Color = color
+	pl.Range = 12
+	pl.Parent = crystal
+	floatingLabel(crystal, label, color, 3, 12)
+	prompt(crystal, "Viajar", label, 10)
+	model.Parent = teleportFolder
+	return model
+end
+
+-- Colores de cada zona (caminos, piedras y carteles)
+local COLOR = {
+	Mercado = rgb(255, 190, 50),
+	Entrenamiento = rgb(255, 95, 70),
+	Granjas = rgb(90, 220, 110),
+	Lobby = rgb(120, 190, 255),
+}
+local function darker(c, k)
+	return c:Lerp(rgb(0, 0, 0), k or 0.25)
+end
+
+-- =====================================================================
+-- CONTORNO: valla perimetral, setos entre zonas y árboles
+-- =====================================================================
+local function buildOutline(map)
+	local f = Instance.new("Folder")
+	f.Name = "Contorno"
+	f.Parent = map
+	local hx, hz = Config.Map.HalfX, Config.Map.HalfZ
+
+	-- Valla perimetral
+	for x = -hx, hx, 10 do
+		W.block(f, "Valla", Vector3.new(1, 4.5, 1), Vector3.new(x, 0, -hz), WOOD, Enum.Material.Wood)
+		W.block(f, "Valla", Vector3.new(1, 4.5, 1), Vector3.new(x, 0, hz), WOOD, Enum.Material.Wood)
+	end
+	for z = -hz, hz, 10 do
+		W.block(f, "Valla", Vector3.new(1, 4.5, 1), Vector3.new(-hx, 0, z), WOOD, Enum.Material.Wood)
+		W.block(f, "Valla", Vector3.new(1, 4.5, 1), Vector3.new(hx, 0, z), WOOD, Enum.Material.Wood)
+	end
+	for _, y in ipairs({ 1.8, 3.6 }) do
+		part(f, { Name = "Tabla", Size = Vector3.new(hx * 2, 0.5, 0.4), CFrame = CFrame.new(0, y, -hz), Color = WOOD, Material = Enum.Material.Wood })
+		part(f, { Name = "Tabla", Size = Vector3.new(hx * 2, 0.5, 0.4), CFrame = CFrame.new(0, y, hz), Color = WOOD, Material = Enum.Material.Wood })
+		part(f, { Name = "Tabla", Size = Vector3.new(0.4, 0.5, hz * 2), CFrame = CFrame.new(-hx, y, 0), Color = WOOD, Material = Enum.Material.Wood })
+		part(f, { Name = "Tabla", Size = Vector3.new(0.4, 0.5, hz * 2), CFrame = CFrame.new(hx, y, 0), Color = WOOD, Material = Enum.Material.Wood })
+	end
+
+	-- Setos entre zonas (con huecos donde pasan los caminos)
+	hedgeLine(f, "Z", -55, -hz, 0, { { -56, -44 } })   -- Mercado | Lobby (camino oeste, z = -50)
+	hedgeLine(f, "Z", 60, -hz, hz, { { -34, -22 } })   -- Lobby y Granjas | Entrenamiento (camino este, z = -28)
+	hedgeLine(f, "X", -1, -hx, -55, { { -108, -92 } }) -- Mercado | camino de las granjas
+	hedgeLine(f, "X", -1, -55, 60, { { -4, 9 } })      -- Lobby | camino de las granjas (camino sur, x = 2.5)
+
+	-- Árboles: por fuera de la valla y en algunas esquinas libres
+	local rng = Random.new(42)
+	local i = 0
+	for x = -hx + 5, hx - 5, 22 do
+		for _, z in ipairs({ -hz - 9, hz + 9 }) do
+			i += 1
+			tree(f, Vector3.new(x + rng:NextNumber(-4, 4), 0, z + rng:NextNumber(-3, 3)), rng, i)
+		end
+	end
+	for z = -hz + 5, hz - 5, 22 do
+		for _, x in ipairs({ -hx - 9, hx + 9 }) do
+			i += 1
+			tree(f, Vector3.new(x + rng:NextNumber(-3, 3), 0, z + rng:NextNumber(-4, 4)), rng, i)
+		end
+	end
+	for _, p in ipairs({
+		Vector3.new(-50, 0, -114), Vector3.new(-48, 0, -9), Vector3.new(52, 0, -9), Vector3.new(50, 0, -60), -- lobby
+		Vector3.new(-144, 0, -114), Vector3.new(-62, 0, -114), Vector3.new(-144, 0, -8), Vector3.new(-62, 0, -8), -- mercado
+	}) do
+		i += 1
+		tree(f, p, rng, i)
+	end
+end
+
+-- =====================================================================
+-- 🏠 LOBBY: plaza con el spawn, poste de direcciones, caminos con luces y piedras de viaje
+-- =====================================================================
+local function buildLobby(map)
+	local f = Instance.new("Folder")
+	f.Name = "Lobby"
+	f.Parent = map
+	local s = Config.Map.Spawn
+
+	-- Plaza central de tierra con anillo de piedra
+	W.cyl(f, "PlazaBorde", 0.28, 46, s, rgb(150, 150, 155), Enum.Material.Cobblestone)
+	W.cyl(f, "Plaza", 0.3, 42, s, DIRT, Enum.Material.Ground)
+
+	-- Lleva el SpawnLocation del sitio al centro de la plaza
+	local spawnLoc = workspace:FindFirstChildOfClass("SpawnLocation")
+	if spawnLoc then
+		spawnLoc.CFrame = CFrame.new(s + Vector3.new(0, 0.8, 0))
+	end
+
+	-- Caminos con luces de colores hacia cada zona
+	trail(f, "CaminoMercado", Vector3.new(s.X - 21, 0, -50), Vector3.new(-78, 0, -50), 10, COLOR.Mercado)
+	trail(f, "CaminoEntrenamiento", Vector3.new(s.X, 0, -28), Vector3.new(82, 0, -28), 10, COLOR.Entrenamiento)
+	trail(f, "CaminoGranjas", Vector3.new(s.X, 0, -29), Vector3.new(s.X, 0, 0), 10, COLOR.Granjas)
+	trail(f, "CaminoParcelas", Vector3.new(-148, 0, 5), Vector3.new(58, 0, 5), 10, nil) -- delante de las parcelas
+
+	-- Poste de direcciones al norte del spawn (es lo primero que ves al aparecer, mirando al norte)
+	local post = Vector3.new(s.X, 0, s.Z - 14)
+	W.block(f, "PosteDirecciones", Vector3.new(1, 13, 1), post, DARK_WOOD, Enum.Material.Wood)
+	local B, F = Enum.NormalId.Back, Enum.NormalId.Front -- Back mira al spawn (sur), Front al norte
+	sign(f, { [B] = "◀ 🏪 MERCADO", [F] = "🏪 MERCADO ▶" }, CFrame.new(post + Vector3.new(0, 11.6, 0.4)),
+		Vector3.new(11, 1.8, 0.4), darker(COLOR.Mercado))
+	sign(f, { [B] = "🏋️ ENTRENAR ▶", [F] = "◀ 🏋️ ENTRENAR" }, CFrame.new(post + Vector3.new(0, 9.6, 0.4)),
+		Vector3.new(11, 1.8, 0.4), darker(COLOR.Entrenamiento))
+	sign(f, { [B] = "▼ 🐾 GRANJAS (detrás)", [F] = "▲ 🐾 GRANJAS" }, CFrame.new(post + Vector3.new(0, 7.6, 0.4)),
+		Vector3.new(11, 1.8, 0.4), darker(COLOR.Granjas, 0.3))
+
+	-- Cartel de bienvenida, al fondo del lobby
+	local wel = Vector3.new(s.X, 0, -84)
+	W.block(f, "PosteBienvenida", Vector3.new(1.2, 10, 1.2), wel + Vector3.new(-13, 0, 0), DARK_WOOD, Enum.Material.Wood)
+	W.block(f, "PosteBienvenida", Vector3.new(1.2, 10, 1.2), wel + Vector3.new(13, 0, 0), DARK_WOOD, Enum.Material.Wood)
+	sign(f, "🌾 GRANJA DE LANZAMIENTO 🌾", CFrame.new(wel + Vector3.new(0, 9, 0)), Vector3.new(27, 4, 0.5), rgb(150, 100, 55))
+	trail(f, "CaminoBienvenida", Vector3.new(s.X, 0, -71), Vector3.new(s.X, 0, -86), 6, nil)
+
+	-- Piedras de viaje alrededor del spawn (para ir directo, además de los caminos)
+	teleportStone("Mercado", "🏪 Mercado", Vector3.new(s.X - 14, 0.3, s.Z - 4), COLOR.Mercado)
+	teleportStone("Entrenamiento", "🏋️ Entrenamiento", Vector3.new(s.X + 14, 0.3, s.Z - 4), COLOR.Entrenamiento)
+	teleportStone("Granja", "🐾 Mi granja", Vector3.new(s.X - 14, 0.3, s.Z + 10), COLOR.Granjas)
+
+	-- Farolas alrededor de la plaza (sin tapar los caminos)
+	for a = 0, 330, 30 do
+		local r = math.rad(a)
+		local p = s + Vector3.new(math.cos(r) * 23.5, 0, math.sin(r) * 23.5)
+		local onPath = (math.abs(p.Z + 50) < 7 and p.X < s.X) or (math.abs(p.Z + 28) < 7) or (math.abs(p.X - s.X) < 7)
+		if not onPath then
+			lamp(f, p)
+		end
+	end
+	-- Bancos
+	W.block(f, "Banco", Vector3.new(5, 1.4, 1.6), Vector3.new(s.X + 12, 0, s.Z + 12), WOOD, Enum.Material.WoodPlanks)
+	W.block(f, "Banco", Vector3.new(1.6, 1.4, 5), Vector3.new(s.X + 17, 0, s.Z + 4), WOOD, Enum.Material.WoodPlanks)
+
+	-- Decorado de granja: granero, silo, heno, huerto y pozo
+	local barnPos = Vector3.new(-30, 0, -103)
+	W.block(f, "Granero", Vector3.new(26, 14, 20), barnPos, rgb(170, 45, 40), Enum.Material.WoodPlanks)
+	for _, side in ipairs({ -1, 1 }) do
+		part(f, { Name = "Tejado", Size = Vector3.new(20, 1, 15.5), Color = rgb(70, 60, 60), Material = Enum.Material.Slate,
+			CFrame = CFrame.new(barnPos + Vector3.new(0, 19, side * 5)) * CFrame.Angles(side * math.rad(-40), 0, 0)
+				* CFrame.Angles(0, math.rad(90), 0) })
+	end
+	part(f, { Name = "Fachada", Size = Vector3.new(0.6, 9, 20), Color = rgb(170, 45, 40), Material = Enum.Material.WoodPlanks,
+		CFrame = CFrame.new(barnPos + Vector3.new(0, 16, 0)) * CFrame.Angles(0, math.rad(90), 0) })
+	W.block(f, "PuertaGranero", Vector3.new(9, 10, 0.4), barnPos + Vector3.new(0, 0, 10.1), rgb(240, 235, 220), Enum.Material.WoodPlanks)
+	W.cyl(f, "Silo", 24, 10, Vector3.new(-8, 0, -108), rgb(190, 195, 200), Enum.Material.Metal)
+	part(f, { Name = "CupulaSilo", Shape = Enum.PartType.Ball, Size = Vector3.new(10, 10, 10), CFrame = CFrame.new(-8, 24, -108),
+		Color = rgb(150, 155, 165), Material = Enum.Material.Metal })
+	for i, p in ipairs({ Vector3.new(-46, 0, -86), Vector3.new(-42, 0, -86), Vector3.new(-44, 3, -86), Vector3.new(-16, 0, -90) }) do
+		W.block(f, "Heno" .. i, Vector3.new(4, 3, 3), p, HAY, Enum.Material.Grass)
+	end
+	local field = Vector3.new(34, 0, -100)
+	W.block(f, "Huerto", Vector3.new(34, 0.3, 22), field, rgb(110, 75, 45), Enum.Material.Ground)
+	for row = -8, 8, 4 do
+		for col = -15, 15, 3 do
+			W.block(f, "Brote", Vector3.new(1, 1.4, 1), field + Vector3.new(col, 0.3, row), rgb(90, 180, 70), Enum.Material.Grass)
+		end
+	end
+	W.cyl(f, "Pozo", 3, 6, Vector3.new(38, 0, -68), rgb(150, 150, 150), Enum.Material.Cobblestone)
+	W.cyl(f, "AguaPozo", 3.05, 4.6, Vector3.new(38, 0, -68), rgb(60, 120, 200), Enum.Material.Glass)
+	-- Flores alrededor de la plaza
+	local rng = Random.new(7)
+	local flowerColors = { rgb(255, 120, 160), rgb(255, 230, 90), rgb(180, 140, 255), rgb(255, 255, 255) }
+	for _ = 1, 50 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(25.5, 31)
+		local p = s + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local onPath = (math.abs(p.Z + 50) < 6 and p.X < s.X) or math.abs(p.Z + 28) < 6 or math.abs(p.X - s.X) < 6
+		if not onPath then
+			W.block(f, "Flor", Vector3.new(0.8, 0.8, 0.8), p, flowerColors[rng:NextInteger(1, 4)])
+		end
+	end
+end
+
+-- =====================================================================
+-- 🏪 MERCADO: puestos con ProximityPrompt que abren las ventanas de compra + ranking global
+-- =====================================================================
+-- cf: centro del mostrador en el suelo, con su LookVector hacia los clientes.
+local function stall(parent, name, title, cf, colorA, colorB, windowName, actionText, deco)
+	local m = Instance.new("Model")
+	m.Name = name
+	m.Parent = parent
+	-- En el marco t, +Z es hacia los clientes y -Z hacia el fondo del puesto (como en el resto de zonas)
+	local t = tools(cf * CFrame.Angles(0, math.pi, 0))
+	t.block(m, "Mostrador", Vector3.new(12, 3.5, 2.5), Vector3.zero, WOOD, Enum.Material.WoodPlanks)
+	t.block(m, "Encimera", Vector3.new(12.6, 0.4, 3), Vector3.new(0, 3.5, 0), rgb(200, 160, 110), Enum.Material.Wood)
+	for _, x in ipairs({ -6, 6 }) do
+		for _, z in ipairs({ 1.2, -5 }) do
+			t.block(m, "Poste", Vector3.new(0.7, 9.5, 0.7), Vector3.new(x, 0, z), DARK_WOOD, Enum.Material.Wood)
+		end
+	end
+	t.block(m, "Fondo", Vector3.new(12, 13.5, 0.6), Vector3.new(0, 0, -5.3), DARK_WOOD:Lerp(rgb(255, 255, 255), 0.15),
+		Enum.Material.WoodPlanks)
+	t.block(m, "Estante", Vector3.new(11, 0.4, 1.6), Vector3.new(0, 5, -4.4), WOOD, Enum.Material.Wood)
+	-- Toldo a rayas (más bajo por delante)
+	for i = 0, 5 do
+		t.part(m, { Name = "Toldo", Size = Vector3.new(2.1, 0.35, 8.6), Color = (i % 2 == 0) and colorA or colorB,
+			Material = Enum.Material.Fabric, CFrame = CFrame.new(-5.25 + i * 2.1, 9.8, -1.6) * CFrame.Angles(math.rad(10), 0, 0) })
+	end
+	sign(m, title, t.at(0, 11.9, -4.9), Vector3.new(12, 2.6, 0.3), colorB, Color3.new(1, 1, 1))
+	-- Tendero detrás del mostrador, mirando a los clientes
+	person(tools(cf), m, Vector3.new(0, 0, 2.6), colorB, rgb(235, 200, 170), rgb(70, 50, 35), false)
+	-- Prompt delante del mostrador: el cliente abre la ventana correspondiente
+	local spot = t.part(m, { Name = "Interaccion", Size = Vector3.new(4, 1, 1), CFrame = CFrame.new(0, 4.5, 1.8),
+		Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+	prompt(spot, actionText, title, 12):SetAttribute("OpenWindow", windowName)
+	if deco then
+		deco(m, t)
+	end
+	return m
+end
+
+local function buildMercado(map)
+	local f = Instance.new("Folder")
+	f.Name = "Mercado"
+	f.Parent = map
+	local area = Config.Map.Areas.Mercado
+	local c = Vector3.new(-100, 0, -60) -- centro de la plaza del mercado
+
+	W.block(f, "Plaza", Vector3.new(76, 0.3, 90), c, rgb(175, 165, 150), Enum.Material.Cobblestone)
+	arch(f, "🏪 MERCADO", CFrame.new(area.center.X + area.size.X / 2, 0, -50) * CFrame.Angles(0, math.rad(90), 0),
+		darker(COLOR.Mercado, 0.2))
+
+	-- Fuente central
+	W.cyl(f, "Fuente", 1.6, 16, c, rgb(160, 160, 170), Enum.Material.Marble)
+	W.cyl(f, "AguaFuente", 1.7, 13.5, c, rgb(80, 160, 230), Enum.Material.Glass).Transparency = 0.25
+	W.cyl(f, "Pilar", 6, 2, c, rgb(180, 180, 190), Enum.Material.Marble)
+	local top = W.cyl(f, "Copa", 0.8, 6, c + Vector3.new(0, 6, 0), rgb(180, 180, 190), Enum.Material.Marble)
+	local att = Instance.new("Attachment")
+	att.Parent = top
+	local water = Instance.new("ParticleEmitter")
+	water.Rate = 40
+	water.Lifetime = NumberRange.new(0.8, 1.1)
+	water.Speed = NumberRange.new(8, 10)
+	water.SpreadAngle = Vector2.new(25, 25)
+	water.Acceleration = Vector3.new(0, -30, 0)
+	water.Color = ColorSequence.new(rgb(190, 230, 255))
+	water.Size = NumberSequence.new(0.5, 0.2)
+	water.Transparency = NumberSequence.new(0.2, 0.8)
+	water.EmissionDirection = Enum.NormalId.Right -- el cilindro está tumbado: su eje X es la vertical
+	water.Parent = att
+
+	local function facingSquare(pos)
+		return CFrame.lookAt(pos, Vector3.new(pos.X, 0, c.Z))
+	end
+
+	-- 🛒 Tienda de objetos lanzables (norte, derecha)
+	stall(f, "Puesto_Tienda", "🛒 TIENDA", facingSquare(Vector3.new(-82, 0, -98)), rgb(255, 200, 60), rgb(230, 120, 30),
+		"Tienda", "Comprar objetos", function(m, t)
+			for i, th in ipairs(Config.Throwables) do
+				t.part(m, { Name = "Producto", Shape = Enum.PartType.Ball, Size = Vector3.new(1.4, 1.4, 1.4), Color = th.color,
+					CFrame = CFrame.new(-4 + (i - 1) * 2, 6.1, -4.4) })
+				t.part(m, { Name = "Producto", Size = Vector3.new(1.2, 1.2, 1.2), Color = th.color,
+					CFrame = CFrame.new(-4.4 + (i - 1) * 2.2, 4.5, 0.3) })
+			end
+		end)
+	-- 🔄 Altar de Rebirth (norte, izquierda)
+	stall(f, "Puesto_Rebirth", "🔄 REBIRTH", facingSquare(Vector3.new(-118, 0, -98)), rgb(190, 120, 255), rgb(110, 60, 220),
+		"Rebirth", "Hacer rebirth", function(m, t)
+			local crystal = t.part(m, { Name = "CristalRebirth", Size = Vector3.new(1.8, 3.2, 1.8), Color = rgb(190, 120, 255),
+				Material = Enum.Material.Neon, CFrame = CFrame.new(0, 7, -4.4) * CFrame.Angles(0, math.rad(45), 0) })
+			local pl = Instance.new("PointLight")
+			pl.Color = rgb(190, 120, 255)
+			pl.Range = 14
+			pl.Parent = crystal
+		end)
+	-- 💎 Gamepasses: auto-entrenar y auto-lanzar (sur, derecha)
+	stall(f, "Puesto_Auto", "💎 GAMEPASSES", facingSquare(Vector3.new(-82, 0, -22)), rgb(80, 220, 255), rgb(40, 120, 230),
+		"Auto", "Ver gamepasses", function(m, t)
+			for i = -1, 1 do
+				t.part(m, { Name = "Gema", Size = Vector3.new(1.2, 1.2, 1.2), Color = rgb(80, 220, 255), Material = Enum.Material.Neon,
+					CFrame = CFrame.new(i * 3, 6.2, -4.4) * CFrame.Angles(math.rad(45), 0, math.rad(45)) })
+			end
+		end)
+	-- 🌍 Mapa de biomas (sur, izquierda)
+	stall(f, "Puesto_Biomas", "🌍 BIOMAS", facingSquare(Vector3.new(-118, 0, -22)), rgb(120, 220, 120), rgb(40, 150, 90),
+		"Biomas", "Elegir bioma", function(m, t)
+			t.cyl(m, "Soporte", 1.2, 0.5, Vector3.new(0, 5.4, -4.4), rgb(200, 170, 80))
+			t.part(m, { Name = "Globo", Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3, 3), Color = rgb(70, 150, 230),
+				CFrame = CFrame.new(0, 8.1, -4.4) })
+		end)
+
+	-- 🏆 Ranking global: el panel (LeaderboardGlobal) lo crea GameServer en Config.Leaderboard.Pos; aquí va el marco.
+	local lb = Config.Leaderboard
+	local lbCF = CFrame.lookAt(Vector3.new(lb.Pos.X, 0, lb.Pos.Z), Vector3.new(lb.LookAt.X, 0, lb.LookAt.Z))
+	for _, x in ipairs({ -8.5, 8.5 }) do
+		W.block(f, "PosteRanking", Vector3.new(1.6, 22, 1.6), (lbCF * CFrame.new(x, 0, 0)).Position, rgb(60, 50, 70), Enum.Material.Wood)
+	end
+	sign(f, "🏆 RANKING GLOBAL 🏆", lbCF * CFrame.new(0, 23, 0), Vector3.new(19, 3.2, 0.6), rgb(200, 150, 30))
+	-- Podio delante del ranking
+	local podium = lbCF * CFrame.new(0, 0, -12)
+	W.block(f, "Podio1", Vector3.new(4, 3, 4), podium.Position, rgb(255, 210, 60))
+	W.block(f, "Podio2", Vector3.new(4, 2, 4), (podium * CFrame.new(4.2, 0, 0)).Position, rgb(200, 200, 210))
+	W.block(f, "Podio3", Vector3.new(4, 1.2, 4), (podium * CFrame.new(-4.2, 0, 0)).Position, rgb(205, 130, 70))
+
+	-- Farolas
+	for _, p in ipairs({ Vector3.new(-66, 0, -104), Vector3.new(-66, 0, -16), Vector3.new(-134, 0, -104), Vector3.new(-134, 0, -16),
+		Vector3.new(-100, 0, -72), Vector3.new(-100, 0, -48) }) do
+		lamp(f, p)
+	end
+	teleportStone("Lobby", "🏠 Volver al lobby", Vector3.new(-66, 0.3, -36), COLOR.Lobby)
+end
+
+-- =====================================================================
+-- 🏋️ ZONA DE ENTRENAMIENTO: plaza de entrada + 3 sub-zonas
+-- =====================================================================
+local function buildEntrenamientoPlaza(map)
+	local f = Instance.new("Folder")
+	f.Name = "Entrenamiento"
+	f.Parent = map
+	local area = Config.Map.Areas.Entrenamiento
+	local west = area.center.X - area.size.X / 2
+
+	arch(f, "🏋️ ZONA DE ENTRENAMIENTO", CFrame.new(west, 0, -28) * CFrame.Angles(0, math.rad(90), 0),
+		darker(COLOR.Entrenamiento, 0.2), 22)
+	-- Plaza central (entre el gimnasio, la cascada y la pista)
+	W.block(f, "Plaza", Vector3.new(32, 0.3, 84), Vector3.new(81, 0, 0), rgb(200, 185, 150), Enum.Material.Sandstone)
+	-- Trofeo gigante en el centro
+	W.block(f, "Pedestal", Vector3.new(5, 3, 5), Vector3.new(81, 0, 0), rgb(150, 150, 160), Enum.Material.Marble)
+	W.cyl(f, "PieTrofeo", 2.5, 1.2, Vector3.new(81, 3, 0), rgb(255, 200, 40), Enum.Material.Metal)
+	part(f, { Name = "CopaTrofeo", Shape = Enum.PartType.Ball, Size = Vector3.new(3.4, 3.4, 3.4), CFrame = CFrame.new(81, 7, 0),
+		Color = rgb(255, 200, 40), Material = Enum.Material.Metal })
+	-- Poste de direcciones nada más entrar (lo lees mirando al este: el norte queda a tu izquierda)
+	local post = Vector3.new(72, 0, -20)
+	W.block(f, "PosteDirecciones", Vector3.new(1, 12, 1), post, DARK_WOOD, Enum.Material.Wood)
+	local yaw90 = CFrame.Angles(0, math.rad(90), 0) -- la cara Front mira al oeste
+	local Fr = Enum.NormalId.Front
+	sign(f, { [Fr] = "◀ 💪 FUERZA" }, CFrame.new(post + Vector3.new(-0.4, 10.8, 0)) * yaw90, Vector3.new(10, 1.6, 0.3), rgb(200, 60, 50))
+	sign(f, { [Fr] = "▲ 🛡️ DUREZA" }, CFrame.new(post + Vector3.new(-0.4, 8.9, 0)) * yaw90, Vector3.new(10, 1.6, 0.3), rgb(110, 70, 210))
+	sign(f, { [Fr] = "⚡ AGILIDAD ▶" }, CFrame.new(post + Vector3.new(-0.4, 7, 0)) * yaw90, Vector3.new(10, 1.6, 0.3), rgb(30, 160, 130))
+	-- Caminos de luces a cada sub-zona
+	trail(f, "CaminoFuerza", Vector3.new(81, 0, -6), Vector3.new(87, 0, -46), 6, rgb(255, 90, 70))
+	trail(f, "CaminoAgilidad", Vector3.new(81, 0, 6), Vector3.new(87, 0, 46), 6, rgb(40, 220, 160))
+	trail(f, "CaminoDureza", Vector3.new(85, 0, 0), Vector3.new(99, 0, 0), 6, rgb(150, 100, 255))
+	teleportStone("Lobby", "🏠 Volver al lobby", Vector3.new(70, 0.3, -38), COLOR.Lobby)
+	for _, p in ipairs({ Vector3.new(67, 0, -8), Vector3.new(67, 0, 12), Vector3.new(95, 0, -40), Vector3.new(95, 0, 40) }) do
+		lamp(f, p)
+	end
+end
+
+-- 💪 Gimnasio (a la izquierda al entrar): parque de calistenia. Su entrada mira al sur (a la plaza).
+local function buildFuerza(map)
+	local z = Config.Zones.Fuerza
+	local f = Instance.new("Folder")
+	f.Name = "ZonaFuerza"
+	f.Parent = map
+	local t = tools(CFrame.new(z.center))
+	local sx, sz = z.size.X, z.size.Z
+	t.block(f, "Suelo", Vector3.new(sx, 0.4, sz), Vector3.zero, rgb(60, 60, 70), Enum.Material.Fabric)
+	t.block(f, "Borde", Vector3.new(sx + 1, 0.5, 1), Vector3.new(0, 0, sz / 2), rgb(230, 80, 60), Enum.Material.Neon)
+	arch(f, "💪 GIMNASIO DE LA GRANJA", t.at(-20, 0, sz / 2), rgb(220, 70, 60), 18)
+
+	local steel = rgb(150, 155, 165)
+	-- Barras de dominadas (x2)
+	for i, dx in ipairs({ -26, -14 }) do
+		local base = Vector3.new(dx, 0, -18)
+		local m = equipment("Fuerza_Dominadas" .. i, "Fuerza", "Barra de dominadas", "climb", "bob",
+			t.at(base.X, 5.8, base.Z), "Hacer dominadas")
+		t.block(m, "Poste", Vector3.new(0.8, 10, 0.8), base + Vector3.new(-3.5, 0, 0), steel, Enum.Material.Metal)
+		t.block(m, "Poste", Vector3.new(0.8, 10, 0.8), base + Vector3.new(3.5, 0, 0), steel, Enum.Material.Metal)
+		t.part(m, { Name = "Barra", Shape = Enum.PartType.Cylinder, Size = Vector3.new(7.8, 0.5, 0.5),
+			CFrame = CFrame.new(base + Vector3.new(0, 9.6, 0)), Color = rgb(80, 80, 90), Material = Enum.Material.Metal })
+	end
+	-- Press de banca (tumbado boca arriba, cabeza hacia +Z)
+	do
+		local base = Vector3.new(2, 0, -18)
+		local m = equipment("Fuerza_PressBanca", "Fuerza", "Press de banca", "idle", "barbell",
+			t.cf(CFrame.new(base + Vector3.new(0, 2.4, 0)) * CFrame.Angles(math.rad(90), 0, 0)), "Hacer press de banca")
+		t.block(m, "Banco", Vector3.new(2.4, 1.6, 6.5), base, rgb(40, 40, 50))
+		t.block(m, "Soporte", Vector3.new(0.5, 5, 0.5), base + Vector3.new(-3, 0, 2.6), steel, Enum.Material.Metal)
+		t.block(m, "Soporte", Vector3.new(0.5, 5, 0.5), base + Vector3.new(3, 0, 2.6), steel, Enum.Material.Metal)
+		t.part(m, { Name = "Barra", Shape = Enum.PartType.Cylinder, Size = Vector3.new(8, 0.35, 0.35),
+			CFrame = CFrame.new(base + Vector3.new(0, 4.4, 1.2)), Color = steel, Material = Enum.Material.Metal })
+		for _, x in ipairs({ -3.3, 3.3 }) do
+			t.part(m, { Name = "Barra", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 2.4, 2.4),
+				CFrame = CFrame.new(base + Vector3.new(x, 4.4, 1.2)), Color = rgb(30, 30, 35) })
+		end
+	end
+	-- Neumático gigante de tractor (muy de granja)
+	do
+		local base = Vector3.new(20, 0, -6)
+		local m = equipment("Fuerza_Neumatico", "Fuerza", "Neumático de tractor", "climb", "tire",
+			t.lookAt(base + Vector3.new(0, 3, 7), base + Vector3.new(0, 3, 0)), "Voltear neumático")
+		t.part(m, { Name = "Neumatico", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2.6, 9, 9),
+			CFrame = CFrame.new(base + Vector3.new(0, 1.3, 0)) * VERTICAL, Color = rgb(25, 25, 28), Material = Enum.Material.Fabric })
+	end
+	-- Decoración: rack de mancuernas, discos y balas de heno
+	t.block(f, "Rack", Vector3.new(8, 2.5, 2), Vector3.new(-22, 0, 10), rgb(40, 40, 50))
+	for i = -3, 3, 2 do
+		t.part(f, { Name = "Mancuerna", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.6, 0.9, 0.9),
+			CFrame = CFrame.new(-22 + i, 2.9, 10), Color = rgb(30, 30, 35) })
+	end
+	t.cyl(f, "Disco", 0.5, 3, Vector3.new(-8, 0.4, 14), rgb(30, 30, 35))
+	t.cyl(f, "Disco", 0.5, 3, Vector3.new(-8, 0.9, 14), rgb(200, 50, 50))
+	for i, p in ipairs({ Vector3.new(32, 0, -28), Vector3.new(28, 0, -28), Vector3.new(30, 3, -28) }) do
+		t.block(f, "Heno" .. i, Vector3.new(4, 3, 3), p, HAY, Enum.Material.Grass)
+	end
+end
+
+-- ⚡ Pista de agilidad (a la derecha al entrar). Girada 180º: su entrada mira al norte (a la plaza).
+local function buildAgilidad(map)
+	local z = Config.Zones.Agilidad
+	local f = Instance.new("Folder")
+	f.Name = "ZonaAgilidad"
+	f.Parent = map
+	local t = tools(CFrame.new(z.center) * CFrame.Angles(0, math.pi, 0))
+	local sx, sz = z.size.X, z.size.Z
+	t.block(f, "Suelo", Vector3.new(sx, 0.4, sz), Vector3.zero, rgb(70, 170, 160), Enum.Material.Fabric)
+	t.block(f, "Borde", Vector3.new(sx + 1, 0.5, 1), Vector3.new(0, 0, sz / 2), rgb(40, 220, 160), Enum.Material.Neon)
+	arch(f, "⚡ PISTA DE AGILIDAD", t.at(20, 0, sz / 2), rgb(30, 180, 140), 18)
+
+	-- Cintas de correr (x2), mirando al fondo
+	for i, dx in ipairs({ -24, -14 }) do
+		local base = Vector3.new(dx, 0, -18)
+		local m = equipment("Agilidad_Cinta" .. i, "Agilidad", "Cinta de correr", "run", "step",
+			t.lookAt(base + Vector3.new(0, 4.4, 0.5), base + Vector3.new(0, 4.4, -5)), "Correr en la cinta")
+		t.block(m, "Base", Vector3.new(4, 1, 8), base, rgb(50, 50, 60))
+		t.block(m, "Cinta", Vector3.new(3, 0.2, 7), base + Vector3.new(0, 1, 0), rgb(20, 20, 25), Enum.Material.Fabric)
+		t.block(m, "Columna", Vector3.new(0.5, 4.5, 0.5), base + Vector3.new(-1.7, 1, -3.6), rgb(170, 175, 185), Enum.Material.Metal)
+		t.block(m, "Columna", Vector3.new(0.5, 4.5, 0.5), base + Vector3.new(1.7, 1, -3.6), rgb(170, 175, 185), Enum.Material.Metal)
+		t.block(m, "Consola", Vector3.new(4, 1.4, 0.8), base + Vector3.new(0, 5.2, -3.6), rgb(40, 40, 50))
+		t.block(m, "Pantalla", Vector3.new(2.6, 0.8, 0.1), base + Vector3.new(0, 5.5, -3.15), rgb(40, 230, 160), Enum.Material.Neon)
+	end
+	-- Esterillas de yoga (x2), sentado mirando a la entrada
+	for i, dx in ipairs({ 4, 14 }) do
+		local base = Vector3.new(dx, 0, -18)
+		local color = i == 1 and rgb(230, 110, 170) or rgb(150, 110, 230)
+		local m = equipment("Agilidad_Yoga" .. i, "Agilidad", "Esterilla de yoga", "sit", "breathe",
+			t.lookAt(base + Vector3.new(0, 1.7, 0), base + Vector3.new(0, 1.7, 5)), "Hacer yoga")
+		t.block(m, "Esterilla", Vector3.new(3.2, 0.25, 7), base + Vector3.new(0, 0.4, 0), color, Enum.Material.Fabric)
+	end
+	-- Escalera de agilidad con conos
+	do
+		local base = Vector3.new(-4, 0, 8)
+		local m = equipment("Agilidad_Escalera", "Agilidad", "Escalera de agilidad", "run", "step",
+			t.lookAt(base + Vector3.new(-8, 3.4, 0), base + Vector3.new(8, 3.4, 0)), "Hacer escalera")
+		for x = -8, 8, 2 do
+			t.block(m, "Peldaño", Vector3.new(0.3, 0.15, 3.4), base + Vector3.new(x, 0.4, 0), rgb(255, 210, 40))
+		end
+		t.block(m, "Lateral", Vector3.new(17, 0.12, 0.25), base + Vector3.new(0, 0.4, -1.7), rgb(255, 210, 40))
+		t.block(m, "Lateral", Vector3.new(17, 0.12, 0.25), base + Vector3.new(0, 0.4, 1.7), rgb(255, 210, 40))
+	end
+	for _, p in ipairs({ Vector3.new(14, 0, 4), Vector3.new(18, 0, 8), Vector3.new(14, 0, 12), Vector3.new(18, 0, 16) }) do
+		t.block(f, "Cono", Vector3.new(1, 1.6, 1), p + Vector3.new(0, 0.4, 0), rgb(255, 130, 30))
+	end
+	-- Vallas de salto (decoración)
+	for i, x in ipairs({ -30, -24, -18 }) do
+		t.block(f, "Salto" .. i, Vector3.new(0.4, 2, 0.4), Vector3.new(x, 0.4, 14), rgb(240, 240, 240))
+		t.block(f, "Salto" .. i, Vector3.new(0.4, 2, 0.4), Vector3.new(x, 0.4, 18), rgb(240, 240, 240))
+		t.block(f, "Salto" .. i, Vector3.new(0.3, 0.4, 4.4), Vector3.new(x, 2.2, 16), rgb(230, 60, 60))
+	end
+end
+
+-- 🛡️ Cascada del Maestro (al fondo, en el centro). Girada para que la cascada quede pegada a la valla este
+-- y la entrada mire al oeste (a la plaza del entrenamiento).
+local function buildDureza(map)
+	local z = Config.Zones.Dureza
+	local f = Instance.new("Folder")
+	f.Name = "ZonaDureza"
+	f.Parent = map
+	local t = tools(CFrame.new(z.center) * CFrame.Angles(0, math.rad(-90), 0))
+	local depth = z.size.X -- girada 90º: la profundidad de la zona es el eje X del mundo
+	local width = z.size.Z
+	t.block(f, "Borde", Vector3.new(width + 1, 0.5, 1), Vector3.new(0, 0, depth / 2), rgb(150, 100, 255), Enum.Material.Neon)
+	arch(f, "🛡️ CASCADA DEL MAESTRO", t.at(0, 0, depth / 2), rgb(120, 80, 220), 18)
+	-- Camino de piedras
+	for i = 0, 5 do
+		t.cyl(f, "Piedra", 0.35, 3, Vector3.new((i % 2 == 0) and -1 or 1, 0, 23 - i * 3.5), rgb(150, 150, 160), Enum.Material.Slate)
+	end
+
+	-- Acantilado de roca al fondo + CASCADA GRANDE + estanque
+	local rock = rgb(110, 110, 120)
+	local darkRock = rock:Lerp(rgb(80, 80, 90), 0.4)
+	t.block(f, "Acantilado", Vector3.new(62, 40, 8), Vector3.new(0, 0, -21), rock, Enum.Material.Slate)
+	t.block(f, "Roca", Vector3.new(14, 24, 12), Vector3.new(-34, 0, -17), darkRock, Enum.Material.Slate)
+	t.block(f, "Roca", Vector3.new(12, 18, 11), Vector3.new(34, 0, -17), darkRock, Enum.Material.Slate)
+	t.block(f, "RocaAlta", Vector3.new(16, 8, 7), Vector3.new(-18, 40, -21), darkRock, Enum.Material.Slate)
+	t.block(f, "RocaAlta", Vector3.new(12, 6, 7), Vector3.new(18, 40, -21), darkRock, Enum.Material.Slate)
+	local rng = Random.new(5)
+	for i, x in ipairs({ -26, 26 }) do
+		tree(f, t.p(Vector3.new(x, 40, -22)), rng, 900 + i)
+	end
+	workspace.Terrain:FillBlock(t.at(0, 0.2, -9), Vector3.new(44, 2.4, 16), Enum.Material.Water)
+	local fall = t.part(f, { Name = "Cascada", Size = Vector3.new(16, 39, 1.2), CFrame = CFrame.new(0, 20, -16.4),
+		Color = rgb(150, 210, 255), Material = Enum.Material.Glass, Transparency = 0.3, CanCollide = false })
+	t.part(f, { Name = "Espuma", Size = Vector3.new(17, 1, 2), CFrame = CFrame.new(0, 39.6, -16.8), Color = rgb(235, 245, 255),
+		CanCollide = false })
+	local mistAtt = Instance.new("Attachment")
+	mistAtt.Position = Vector3.new(0, -18.5, 0.8)
+	mistAtt.Parent = fall
+	local mist = Instance.new("ParticleEmitter")
+	mist.Rate = 50
+	mist.Lifetime = NumberRange.new(1.2, 2.2)
+	mist.Speed = NumberRange.new(3, 8)
+	mist.SpreadAngle = Vector2.new(70, 70)
+	mist.Color = ColorSequence.new(Color3.new(1, 1, 1))
+	mist.Transparency = NumberSequence.new(0.4, 1)
+	mist.Size = NumberSequence.new(2, 5)
+	mist.Parent = mistAtt
+	-- Cortina de gotas cayendo sobre la cascada
+	local dropsAtt = Instance.new("Attachment")
+	dropsAtt.Position = Vector3.new(0, 19, 0.8)
+	dropsAtt.Parent = fall
+	local drops = Instance.new("ParticleEmitter")
+	drops.Rate = 120
+	drops.Lifetime = NumberRange.new(1.3, 1.6)
+	drops.Speed = NumberRange.new(22, 26)
+	drops.EmissionDirection = Enum.NormalId.Bottom
+	drops.SpreadAngle = Vector2.new(20, 6)
+	drops.Color = ColorSequence.new(rgb(200, 235, 255))
+	drops.Transparency = NumberSequence.new(0.2, 0.8)
+	drops.Size = NumberSequence.new(0.6, 0.3)
+	drops.Parent = dropsAtt
+
+	-- Meditar bajo la cascada
+	do
+		local base = Vector3.new(0, 0, -13)
+		local m = equipment("Dureza_Cascada", "Dureza", "Meditar bajo la cascada", "sit", "splash",
+			t.lookAt(base + Vector3.new(0, 3.3, 0), base + Vector3.new(0, 3.3, 5)), "Meditar bajo la cascada")
+		t.cyl(m, "RocaPlana", 1.6, 5, base, rgb(120, 120, 130), Enum.Material.Slate)
+	end
+	-- Roca de meditación junto al estanque
+	do
+		local base = Vector3.new(17, 0, -5)
+		local m = equipment("Dureza_Roca", "Dureza", "Roca de meditación", "sit", "breathe",
+			t.lookAt(base + Vector3.new(0, 3.3, 0), base + Vector3.new(0, 3.3, 5)), "Meditar en la roca")
+		t.cyl(m, "RocaPlana", 1.6, 5, base, rgb(120, 120, 130), Enum.Material.Slate)
+	end
+	-- El Maestro del bastón: un anciano sabio que te endurece el abdomen a bastonazos (con cariño)
+	do
+		local base = Vector3.new(-20, 0, 10)
+		local m = equipment("Dureza_Maestro", "Dureza", "Entrenamiento con el Maestro", "idle", "stick",
+			t.lookAt(base + Vector3.new(0, 3, -4), base + Vector3.new(0, 3, 0)), "Entrenar con el Maestro")
+		person(t, m, base, rgb(90, 95, 120), rgb(235, 200, 170), rgb(240, 240, 240), true)
+		-- Bastón: se gira en el cliente en cada repetición
+		t.part(m, { Name = "Baston", Size = Vector3.new(0.35, 0.35, 5.5), Color = rgb(120, 80, 40), Material = Enum.Material.Wood,
+			CFrame = CFrame.new(base + Vector3.new(1.55, 3.2, -2.4)) })
+		sign(f, "🥋 El Maestro", t.at(base.X, 8.5, base.Z), Vector3.new(7, 1.4, 0.3), rgb(90, 60, 140))
+	end
+	-- Tronco de golpes (makiwara)
+	do
+		local base = Vector3.new(20, 0, 10)
+		local m = equipment("Dureza_Tronco", "Dureza", "Tronco de golpes", "idle", "wobble",
+			t.lookAt(base + Vector3.new(0, 3, -3.5), base + Vector3.new(0, 3, 0)), "Golpear el tronco")
+		t.block(m, "Tronco", Vector3.new(1.4, 6.5, 1.4), base, rgb(130, 90, 50), Enum.Material.Wood)
+		t.block(m, "Paja", Vector3.new(1.6, 1.8, 0.5), base + Vector3.new(0, 3.6, -0.9), rgb(220, 190, 110), Enum.Material.Fabric)
+	end
+	-- Linternas de piedra (decoración)
+	for _, p in ipairs({ Vector3.new(-30, 0, 18), Vector3.new(30, 0, 18), Vector3.new(-30, 0, 2), Vector3.new(30, 0, 2) }) do
+		t.block(f, "Linterna", Vector3.new(1.6, 4, 1.6), p, rgb(140, 140, 150), Enum.Material.Slate)
+		local light = t.block(f, "Luz", Vector3.new(1.2, 1.2, 1.2), p + Vector3.new(0, 4, 0), rgb(255, 200, 120), Enum.Material.Neon)
+		local pl = Instance.new("PointLight")
+		pl.Color = rgb(255, 200, 120)
+		pl.Range = 14
+		pl.Parent = light
+	end
+end
+
+-- =====================================================================
+-- 🐾 GRANJAS DE MASCOTAS: Config.PetFarm.Plots parcelas en fila, con la puerta hacia el camino
+-- =====================================================================
+local PLOT_COLORS = { rgb(220, 70, 60), rgb(60, 130, 230), rgb(240, 190, 40), rgb(160, 90, 220), rgb(240, 120, 40), rgb(60, 190, 160) }
+
+local function buildGranjas(map)
+	local f = Instance.new("Folder")
+	f.Name = "Granjas"
+	f.Parent = map
+	local area = Config.Map.Areas.Granjas
+	local n = Config.PetFarm.Plots
+	local x0 = area.center.X - area.size.X / 2
+	local plotW = area.size.X / n
+	local zTop, zBottom = 12, area.center.Z + area.size.Z / 2 - 3 -- del camino a la valla sur
+	local sz = zBottom - zTop
+	local cz = (zTop + zBottom) / 2
+	local sx = plotW - 6
+
+	for i = 1, n do
+		local cx = x0 + plotW * (i - 0.5)
+		local color = PLOT_COLORS[(i - 1) % #PLOT_COLORS + 1]
+		local m = Instance.new("Model")
+		m.Name = "Parcela" .. i
+		m:SetAttribute("Plot", i)
+		m.Parent = f
+		local center = Vector3.new(cx, 0, cz)
+		local north = cz - sz / 2
+
+		W.block(m, "Suelo", Vector3.new(sx, 0.3, sz), center, rgb(110, 185, 85), Enum.Material.Grass)
+		fenceRect(m, center, sx, sz, 10)
+		-- Puerta con el nombre del dueño (lo pone PetFarms)
+		local owner = arch(m, "🐾 Parcela libre", CFrame.new(cx, 0, north), darker(color, 0.2), 12)
+		owner.Name = "CartelDueño"
+		-- Número de parcela y aforo, junto al camino
+		W.block(m, "PosteNumero", Vector3.new(0.8, 3.6, 0.8), Vector3.new(cx - 10, 0, north - 1.5), DARK_WOOD, Enum.Material.Wood)
+		sign(m, "🐾 " .. i, CFrame.new(cx - 10, 4.6, north - 1.5), Vector3.new(3, 2, 0.3), color)
+		local capPost = W.block(m, "PosteAforo", Vector3.new(0.8, 3.6, 0.8), Vector3.new(cx + 10, 0, north - 1.5), DARK_WOOD,
+			Enum.Material.Wood)
+		-- Abre la ventana de Mascotas (en modo Granja metes y sacas mascotas de tu parcela)
+		prompt(capPost, "Gestionar mascotas", "🏡 Granja", 10):SetAttribute("OpenWindow", "Mascotas")
+		local cap = sign(m, "🐾 0/" .. Config.PetFarm.BaseCapacity, CFrame.new(cx + 10, 4.6, north - 1.5), Vector3.new(5, 2, 0.3),
+			rgb(40, 40, 55))
+		cap.Name = "CartelAforo"
+
+		-- Caseta del color de la parcela
+		local barn = Vector3.new(cx - sx / 2 + 9, 0, cz + sz / 2 - 10)
+		W.block(m, "Caseta", Vector3.new(12, 8, 10), barn, rgb(235, 225, 205), Enum.Material.WoodPlanks)
+		for _, side in ipairs({ -1, 1 }) do
+			part(m, { Name = "TejadoCaseta", Size = Vector3.new(13, 0.6, 7.5), Color = color,
+				CFrame = CFrame.new(barn + Vector3.new(0, 10, side * 2.8)) * CFrame.Angles(side * math.rad(-35), 0, 0) })
+		end
+		W.block(m, "PuertaCaseta", Vector3.new(4, 5, 0.3), barn + Vector3.new(0, 0, -5.1), rgb(60, 45, 35), Enum.Material.Wood)
+		-- Comedero y bebedero
+		local feed = Vector3.new(cx + sx / 2 - 7, 0, cz + sz / 2 - 10)
+		W.block(m, "Comedero", Vector3.new(7, 1.4, 2), feed, WOOD, Enum.Material.WoodPlanks)
+		W.block(m, "Pienso", Vector3.new(6.4, 0.3, 1.4), feed + Vector3.new(0, 1.4, 0), HAY, Enum.Material.Grass)
+		W.cyl(m, "Bebedero", 1.2, 5, feed + Vector3.new(0, 0, -10), rgb(150, 150, 160), Enum.Material.Metal)
+		W.cyl(m, "AguaBebedero", 1.25, 4, feed + Vector3.new(0, 0, -10), rgb(70, 150, 230), Enum.Material.Glass)
+		-- Heno y flores
+		W.block(m, "Heno", Vector3.new(4, 3, 3), Vector3.new(cx - sx / 2 + 4, 0, cz), HAY, Enum.Material.Grass)
+		W.block(m, "Heno", Vector3.new(4, 3, 3), Vector3.new(cx - sx / 2 + 4, 0, cz + 4), HAY, Enum.Material.Grass)
+		local rng = Random.new(100 + i)
+		for k = 1, 14 do
+			local p = Vector3.new(cx + rng:NextNumber(-sx / 2 + 2, sx / 2 - 2), 0.3, cz + rng:NextNumber(-sz / 2 + 12, sz / 2 - 2))
+			W.block(m, "Flor", Vector3.new(0.7, 0.7, 0.7), p, ({ rgb(255, 120, 160), rgb(255, 230, 90), rgb(255, 255, 255) })[k % 3 + 1])
+		end
+
+		-- Piezas invisibles que usa PetFarms
+		part(m, { Name = "Entrada", Size = Vector3.new(2, 1, 2), CFrame = CFrame.lookAt(Vector3.new(cx, 0.5, north + 6),
+			Vector3.new(cx, 0.5, cz)), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+		part(m, { Name = "ZonaMascotas", Size = Vector3.new(sx - 10, 1, sz - 30), CFrame = CFrame.new(cx, 0.5, cz + 2),
+			Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false })
+		local pets = Instance.new("Folder")
+		pets.Name = "Mascotas"
+		pets.Parent = m
+
+		teleportStone("Lobby", "🏠 Lobby", Vector3.new(cx + sx / 2 - 6, 0.3, north + 6), COLOR.Lobby)
+	end
+end
+
+-- =====================================================================
+-- Devuelve la carpeta de aparatos y el Model del mapa.
+function MapBuilder.Build()
+	local old = workspace:FindFirstChild("Map")
+	if old then
+		old:Destroy()
+	end
+	local map = Instance.new("Model")
+	map.Name = "Map"
+	equipmentFolder = Instance.new("Folder")
+	equipmentFolder.Name = "Equipment"
+	equipmentFolder.Parent = map
+	teleportFolder = Instance.new("Folder")
+	teleportFolder.Name = "Teleports"
+	teleportFolder.Parent = map
+	teleportCount = 0
+
+	buildOutline(map)
+	buildLobby(map)
+	buildMercado(map)
+	buildEntrenamientoPlaza(map)
+	buildFuerza(map)
+	buildAgilidad(map)
+	buildDureza(map)
+	buildGranjas(map)
+
+	map.Parent = workspace
+	return equipmentFolder, map
+end
+
+return MapBuilder
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX20"><Properties><string name="Name">PetFarms</string><ProtectedString name="Source"><![CDATA[-- ModuleScript: ServerScriptService/PetFarms
+-- Granjas de mascotas: reparte una parcela a cada jugador al entrar y muestra en ella las mascotas que
+-- ha puesto en su granja (data.FarmPets), paseando por la hierba. El aforo sale de Config.PetFarm:
+--   aforo = BaseCapacity + FarmLevel * CapacityPerLevel   (FarmLevel empieza en 0 → 10 mascotas)
+-- GameServer es quien cambia data.FarmPets; este módulo solo asigna parcelas y dibuja.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Formulas = require(ReplicatedStorage:WaitForChild("Formulas"))
+
+local PetFarms = {}
+
+local plots = {}      -- [i] = Model ParcelaI
+local owners = {}     -- [i] = player
+local plotOf = {}     -- [player] = i
+local shown = {}      -- [player] = clave de lo que se está mostrando (para no redibujar si no cambia)
+local walkers = {}    -- [Model mascota] = { area = Part, nextMove = número }
+
+local rng = Random.new()
+
+function PetFarms.Capacity(data)
+	return Config.PetFarm.BaseCapacity + (data.FarmLevel or 0) * Config.PetFarm.CapacityPerLevel
+end
+
+local function setSignText(board, text)
+	if not board then
+		return
+	end
+	for _, d in ipairs(board:GetDescendants()) do
+		if d:IsA("TextLabel") then
+			d.Text = text
+		end
+	end
+end
+
+local function clearPets(plot)
+	local folder = plot:FindFirstChild("Mascotas")
+	if not folder then
+		return
+	end
+	for _, m in ipairs(folder:GetChildren()) do
+		walkers[m] = nil
+		m:Destroy()
+	end
+end
+
+function PetFarms.Init(map)
+	local granjas = map:WaitForChild("Granjas")
+	for _, plot in ipairs(granjas:GetChildren()) do
+		local i = plot:GetAttribute("Plot")
+		if i then
+			plots[i] = plot
+		end
+	end
+end
+
+-- Da al jugador la primera parcela libre. Devuelve el número o nil si están todas ocupadas.
+function PetFarms.Assign(player)
+	if plotOf[player] then
+		return plotOf[player]
+	end
+	for i = 1, #plots do
+		if not owners[i] then
+			owners[i] = player
+			plotOf[player] = i
+			player:SetAttribute("FarmPlot", i)
+			setSignText(plots[i]:FindFirstChild("CartelDueño"), "🐾 Granja de " .. player.DisplayName)
+			return i
+		end
+	end
+	return nil
+end
+
+function PetFarms.Release(player)
+	local i = plotOf[player]
+	plotOf[player] = nil
+	shown[player] = nil
+	if not i then
+		return
+	end
+	owners[i] = nil
+	local plot = plots[i]
+	clearPets(plot)
+	setSignText(plot:FindFirstChild("CartelDueño"), "🐾 Parcela libre")
+	setSignText(plot:FindFirstChild("CartelAforo"), "🐾 0/" .. Config.PetFarm.BaseCapacity)
+end
+
+-- CFrame de la entrada de la parcela del jugador (para teletransportarle), o nil.
+function PetFarms.Entrance(player)
+	local i = plotOf[player]
+	local entrance = i and plots[i]:FindFirstChild("Entrada")
+	return entrance and entrance.CFrame or nil
+end
+
+local function randomPoint(area)
+	local s = area.Size
+	return (area.CFrame * CFrame.new(rng:NextNumber(-s.X / 2, s.X / 2), 0, rng:NextNumber(-s.Z / 2, s.Z / 2))).Position
+end
+
+-- Mascota de la granja: bola del color de su rareza + su icono flotando encima + su nombre.
+local function makePet(owned, area, parent)
+	local pet = Formulas.FindPet(owned.name)
+	if not pet then
+		return
+	end
+	local rarity = Config.Rarities[pet.rarity]
+	local color = owned.golden and Color3.fromRGB(255, 210, 60) or rarity.color
+	local model = Instance.new("Model")
+	model.Name = owned.name
+	local pos = randomPoint(area)
+	local body = Instance.new("Part")
+	body.Name = "Cuerpo"
+	body.Shape = Enum.PartType.Ball
+	body.Size = Vector3.new(2.4, 2.4, 2.4)
+	body.Anchored = true
+	body.CanCollide = false
+	body.CanQuery = false
+	body.Material = owned.golden and Enum.Material.Neon or Enum.Material.SmoothPlastic
+	body.Color = color
+	body.CFrame = CFrame.new(Vector3.new(pos.X, 1.5, pos.Z))
+	body.Parent = model
+	model.PrimaryPart = body
+
+	local bb = Instance.new("BillboardGui")
+	bb.Size = UDim2.fromScale(3.4, 3.4)
+	bb.StudsOffset = Vector3.new(0, 2.6, 0)
+	bb.MaxDistance = 120
+	bb.LightInfluence = 0
+	bb.Parent = body
+	if string.sub(pet.icon, 1, 13) == "rbxassetid://" then
+		local img = Instance.new("ImageLabel")
+		img.Size = UDim2.fromScale(1, 1)
+		img.BackgroundTransparency = 1
+		img.Image = pet.icon
+		img.Parent = bb
+	else
+		local l = Instance.new("TextLabel")
+		l.Size = UDim2.fromScale(1, 1)
+		l.BackgroundTransparency = 1
+		l.Text = pet.icon
+		l.TextScaled = true
+		l.Parent = bb
+	end
+	local nameBB = Instance.new("BillboardGui")
+	nameBB.Size = UDim2.fromScale(6, 1)
+	nameBB.StudsOffset = Vector3.new(0, 4.6, 0)
+	nameBB.MaxDistance = 60
+	nameBB.LightInfluence = 0
+	nameBB.Parent = body
+	local n = Instance.new("TextLabel")
+	n.Size = UDim2.fromScale(1, 1)
+	n.BackgroundTransparency = 1
+	n.Text = (owned.golden and "★ " or "") .. owned.name
+	n.TextScaled = true
+	n.Font = Enum.Font.FredokaOne
+	n.TextColor3 = color:Lerp(Color3.new(1, 1, 1), 0.4)
+	n.TextStrokeTransparency = 0
+	n.Parent = nameBB
+	if owned.golden then
+		local sp = Instance.new("Sparkles")
+		sp.SparkleColor = Color3.fromRGB(255, 220, 90)
+		sp.Parent = body
+	end
+	model.Parent = parent
+	walkers[model] = { area = area, nextMove = os.clock() + rng:NextNumber(0, 3) }
+end
+
+-- Dibuja en la parcela del jugador las mascotas de data.FarmPets (solo si ha cambiado algo).
+function PetFarms.Refresh(player, data)
+	local i = plotOf[player]
+	if not i then
+		return
+	end
+	local cap = PetFarms.Capacity(data)
+	local key = table.concat(data.FarmPets, ",") .. "|" .. cap
+	if shown[player] == key then
+		return
+	end
+	shown[player] = key
+	local plot = plots[i]
+	clearPets(plot)
+	setSignText(plot:FindFirstChild("CartelAforo"), string.format("🐾 %d/%d", #data.FarmPets, cap))
+	local byId = {}
+	for _, owned in ipairs(data.Pets) do
+		byId[owned.id] = owned
+	end
+	local area = plot:FindFirstChild("ZonaMascotas")
+	local folder = plot:FindFirstChild("Mascotas")
+	for _, id in ipairs(data.FarmPets) do
+		if byId[id] then
+			makePet(byId[id], area, folder)
+		end
+	end
+end
+
+-- Paseo: cada mascota va a un punto al azar de su zona, espera un poco y repite.
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		local now = os.clock()
+		for model, w in pairs(walkers) do
+			local body = model.PrimaryPart
+			if not (body and model.Parent) then
+				walkers[model] = nil
+			elseif now >= w.nextMove then
+				local target = randomPoint(w.area)
+				local from = body.Position
+				local to = Vector3.new(target.X, 1.5, target.Z)
+				local dist = (to - from).Magnitude
+				local time = math.clamp(dist / 5, 0.6, 6)
+				w.nextMove = now + time + rng:NextNumber(1, 4)
+				local look = CFrame.lookAt(to, to + Vector3.new(to.X - from.X, 0, to.Z - from.Z))
+				if (to - from).Magnitude < 0.1 then
+					look = CFrame.new(to)
+				end
+				TweenService:Create(body, TweenInfo.new(time, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), { CFrame = look }):Play()
+			end
+		end
+	end
+end)
+
+Players.PlayerRemoving:Connect(PetFarms.Release)
+
+return PetFarms
+]]></ProtectedString></Properties></Item>
+<Item class="Script" referent="RBX9"><Properties><string name="Name">GameServer</string><ProtectedString name="Source"><![CDATA[-- Script (normal, de servidor): ServerScriptService/GameServer
+-- Lógica autoritativa: entrenar (con zonas), lanzar, monedas y objetos lanzables, rebirth,
+-- mascotas (equipar, fusionar y granja), biomas, viajes por el mapa, leaderboard global y auto-entrenar / auto-lanzar.
+-- El cliente solo pide acciones; TODO el cálculo de altura y drops se hace aquí (anti-exploit).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Formulas = require(ReplicatedStorage:WaitForChild("Formulas"))
+local DataManager = require(script.Parent:WaitForChild("DataManager"))
+
+local rng = Random.new()
+
+-- ===================== REMOTES =====================
+local remotes = Instance.new("Folder")
+remotes.Name = "Remotes"
+
+local function makeRemote(className, name)
+	local r = Instance.new(className)
+	r.Name = name
+	r.Parent = remotes
+	return r
+end
+
+local TrainEvent       = makeRemote("RemoteEvent", "Train")
+local DataUpdated      = makeRemote("RemoteEvent", "DataUpdated")
+local ThrowResultEvent = makeRemote("RemoteEvent", "ThrowResult") -- resultados de auto-lanzar
+local ThrowFunc        = makeRemote("RemoteFunction", "Throw")
+local RebirthFunc      = makeRemote("RemoteFunction", "Rebirth")
+local EquipFunc        = makeRemote("RemoteFunction", "EquipPet")
+local FuseFunc         = makeRemote("RemoteFunction", "FusePet")
+local SetBiomeFunc     = makeRemote("RemoteFunction", "SetBiome")
+local BuyThrowableFunc = makeRemote("RemoteFunction", "BuyThrowable")
+local SetAutoFunc      = makeRemote("RemoteFunction", "SetAuto")
+local GetDataFunc      = makeRemote("RemoteFunction", "GetData")
+local FarmPetFunc      = makeRemote("RemoteFunction", "ToggleFarmPet")
+local UpgradeFarmFunc  = makeRemote("RemoteFunction", "UpgradeFarm")
+local NotifyEvent      = makeRemote("RemoteEvent", "Notify") -- avisos del servidor (toast en el cliente)
+
+remotes.Parent = ReplicatedStorage
+
+-- ===================== ESTADO EN MEMORIA =====================
+local lastTrain = {}     -- [player] = os.clock()
+local lastThrow = {}
+local autoTrain = {}     -- [player] = "Fuerza" | "Agilidad" | "Dureza" | nil
+local autoThrow = {}     -- [player] = true | nil
+local passCache = {}     -- [player] = { [passKey] = bool }
+
+-- ===================== HELPERS =====================
+local function equippedMults(data)
+	local mults = {}
+	local equippedSet = {}
+	for _, id in ipairs(data.Equipped) do
+		equippedSet[id] = true
+	end
+	for _, owned in ipairs(data.Pets) do
+		if equippedSet[owned.id] then
+			table.insert(mults, Formulas.OwnedPetMult(owned))
+		end
+	end
+	return mults
+end
+
+local function unlockedBiomes(data)
+	local list = {}
+	for _, biome in ipairs(Config.Biomes) do
+		if data.BestHeight >= biome.unlock then
+			table.insert(list, biome.id)
+		end
+	end
+	return list
+end
+
+local function totalStats(data)
+	return data.Fuerza + data.Agilidad + data.Dureza
+end
+
+-- ===================== GRANJA DE MASCOTAS (datos) =====================
+local PetFarms = require(script.Parent:WaitForChild("PetFarms"))
+
+-- Quita de la granja ids que ya no existen y lo que sobre del aforo.
+local function sanitizeFarm(data)
+	local owned = {}
+	for _, p in ipairs(data.Pets) do
+		owned[p.id] = true
+	end
+	local cap = PetFarms.Capacity(data)
+	local clean, seen = {}, {}
+	for _, id in ipairs(data.FarmPets) do
+		if owned[id] and not seen[id] and #clean < cap then
+			seen[id] = true
+			table.insert(clean, id)
+		end
+	end
+	data.FarmPets = clean
+end
+
+-- Mete una mascota en la granja si hay hueco (para AutoPlace).
+local function autoPlace(data, petId)
+	if Config.PetFarm.AutoPlace and #data.FarmPets < PetFarms.Capacity(data) then
+		table.insert(data.FarmPets, petId)
+	end
+end
+
+-- La primera vez (o con datos viejos), llena la granja con tus mejores mascotas.
+local function initFarm(data)
+	if data.FarmInit then
+		sanitizeFarm(data)
+		return
+	end
+	local sorted = table.clone(data.Pets)
+	table.sort(sorted, function(a, b)
+		return Formulas.OwnedPetMult(a) > Formulas.OwnedPetMult(b)
+	end)
+	data.FarmPets = {}
+	for i = 1, math.min(#sorted, PetFarms.Capacity(data)) do
+		table.insert(data.FarmPets, sorted[i].id)
+	end
+	data.FarmInit = true
+end
+
+-- ===================== GAMEPASSES =====================
+local function ownsPass(player, passKey)
+	local id = Config.GamePasses[passKey]
+	if not id or id == 0 then
+		return true -- 0 = gratis (modo pruebas)
+	end
+	passCache[player] = passCache[player] or {}
+	if passCache[player][passKey] == nil then
+		local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, id)
+		passCache[player][passKey] = ok and owns or false
+	end
+	return passCache[player][passKey]
+end
+
+MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, passId, purchased)
+	if not purchased then
+		return
+	end
+	for key, id in pairs(Config.GamePasses) do
+		if id == passId then
+			passCache[player] = passCache[player] or {}
+			passCache[player][key] = true
+		end
+	end
+end)
+
+-- ===================== MAPA, ZONAS Y APARATOS =====================
+-- Todo el mapa (lobby, mercado, zona de entrenamiento con sus aparatos y granjas) lo construye MapBuilder al arrancar.
+local MapBuilder = require(script.Parent:WaitForChild("MapBuilder"))
+local equipmentFolder, mapModel = MapBuilder.Build()
+PetFarms.Init(mapModel)
+
+local LeaveActivityEvent = makeRemote("RemoteEvent", "LeaveActivity")
+
+local activity = {} -- [player] = model del aparato que está usando
+local occupied = {} -- [model] = player
+
+local function setPromptsEnabled(model, enabled)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("ProximityPrompt") then
+			d.Enabled = enabled
+		end
+	end
+end
+
+local function stopActivity(player, placeBeside)
+	local model = activity[player]
+	if not model then
+		return
+	end
+	activity[player] = nil
+	if occupied[model] == player then
+		occupied[model] = nil
+	end
+	setPromptsEnabled(model, true)
+	player:SetAttribute("Activity", nil)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if root then
+		root.Anchored = false
+		if placeBeside then
+			local spot = model:FindFirstChild("Spot")
+			if spot then
+				-- de pie, a un lado del aparato, mirando en la misma dirección
+				local p = (spot.CFrame * CFrame.new(4, 0, 0)).Position
+				local look = spot.CFrame.LookVector
+				look = Vector3.new(look.X, 0, look.Z)
+				if look.Magnitude < 0.1 then
+					look = Vector3.new(0, 0, -1)
+				end
+				local pos = Vector3.new(p.X, math.max(p.Y, 0) + 3.5, p.Z)
+				root.CFrame = CFrame.lookAt(pos, pos + look.Unit)
+			end
+		end
+	end
+	if hum then
+		hum.PlatformStand = false
+		hum.Sit = false
+	end
+end
+
+local function startActivity(player, model)
+	if occupied[model] and occupied[model] ~= player then
+		return
+	end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local spot = model:FindFirstChild("Spot")
+	if not (root and hum and hum.Health > 0 and spot) then
+		return
+	end
+	if activity[player] then
+		stopActivity(player, false)
+	end
+	activity[player] = model
+	occupied[model] = player
+	setPromptsEnabled(model, false)
+	hum.Sit = false
+	root.Anchored = true
+	root.CFrame = spot.CFrame
+	player:SetAttribute("Activity", model.Name)
+end
+
+for _, model in ipairs(equipmentFolder:GetChildren()) do
+	for _, prompt in ipairs(model:GetDescendants()) do
+		if prompt:IsA("ProximityPrompt") then
+			prompt.Triggered:Connect(function(player)
+				startActivity(player, model)
+			end)
+		end
+	end
+end
+
+LeaveActivityEvent.OnServerEvent:Connect(function(player)
+	stopActivity(player, true)
+end)
+
+-- ===================== VIAJES (piedras de viaje del mapa) =====================
+local function teleport(player, destination)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local cf
+	if destination == "Granja" then
+		cf = PetFarms.Entrance(player)
+		if not cf then
+			NotifyEvent:FireClient(player, "🐾 En este servidor no te ha tocado granja (están todas ocupadas)")
+			return
+		end
+	else
+		local pos = Config.Map.Teleports[destination]
+		if not pos then
+			return
+		end
+		cf = CFrame.new(pos)
+	end
+	stopActivity(player, false)
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.CFrame = cf + Vector3.new(0, 3.5, 0)
+end
+
+for _, stone in ipairs(mapModel:WaitForChild("Teleports"):GetChildren()) do
+	local destination = stone:GetAttribute("Teleport")
+	for _, p in ipairs(stone:GetDescendants()) do
+		if p:IsA("ProximityPrompt") then
+			p.Triggered:Connect(function(player)
+				teleport(player, destination)
+			end)
+		end
+	end
+end
+
+local function hookCharacter(player)
+	player.CharacterAdded:Connect(function(char)
+		stopActivity(player, false) -- respawn: suelta el aparato
+		local hum = char:WaitForChild("Humanoid", 10)
+		if hum then
+			hum.Died:Connect(function()
+				stopActivity(player, false)
+			end)
+		end
+	end)
+end
+
+-- ¿Cuánto gana este clic? Regla de la granja:
+--   · usando un aparato de esa stat  -> ClickGain x mult x 1.3
+--   · de pie dentro de la zona        -> ClickGain x mult
+--   · fuera de la zona                -> 0
+-- (mult = rebirths x mascotas equipadas)
+local function trainingBonus(player, statName)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return 0
+	end
+	local model = activity[player]
+	if model and model:GetAttribute("Stat") == statName then
+		local spot = model:FindFirstChild("Spot")
+		if spot and (root.Position - spot.Position).Magnitude <= Config.Training.EquipmentRange then
+			return Config.Training.EquipmentMult
+		end
+	end
+	if Formulas.ZoneAt(root.Position) == statName then
+		return 1
+	end
+	return 0
+end
+
+-- ===================== SNAPSHOT =====================
+local function snapshot(player)
+	local data = DataManager.Get(player)
+	if not data then
+		return nil
+	end
+	local throwable = Config.Throwables[data.ThrowableLevel]
+	local nextThrowable = Config.Throwables[data.ThrowableLevel + 1]
+	local height = Formulas.Height(data.Fuerza, data.Agilidad) * throwable.height
+	local breakFactor = Formulas.BreakFactor(data.Dureza)
+	local score = Formulas.ThrowScore(height, breakFactor)
+	local biome = Formulas.GetBiome(data.Biome)
+	return {
+		Fuerza = data.Fuerza,
+		Agilidad = data.Agilidad,
+		Dureza = data.Dureza,
+		Rebirths = data.Rebirths,
+		BestHeight = data.BestHeight,
+		Biome = data.Biome,
+		Pets = data.Pets,
+		Equipped = data.Equipped,
+		Coins = data.Coins,
+		Throwable = throwable.id,
+		NextThrowable = nextThrowable and { id = nextThrowable.id, cost = nextThrowable.cost } or nil,
+		AutoTrain = autoTrain[player],
+		AutoThrow = autoThrow[player] == true,
+		-- Derivados
+		Height = height,
+		BreakFactor = breakFactor,
+		Luck = Formulas.Luck(score, biome.reqAltura) * throwable.luck,
+		Cooldown = Formulas.ThrowCooldown(data.Agilidad),
+		TrainMult = Formulas.TrainMultiplier(data.Rebirths, equippedMults(data)),
+		RebirthCost = Formulas.RebirthCost(data.Rebirths),
+		Unlocked = unlockedBiomes(data),
+		-- Granja
+		FarmPets = data.FarmPets,
+		FarmCapacity = PetFarms.Capacity(data),
+		FarmLevel = data.FarmLevel,
+		FarmPlot = player:GetAttribute("FarmPlot"),
+	}
+end
+
+local function updateLeaderstats(player)
+	local data = DataManager.Get(player)
+	local ls = player:FindFirstChild("leaderstats")
+	if not (data and ls) then
+		return
+	end
+	ls.Fuerza.Value = math.floor(data.Fuerza)
+	ls["Récord"].Value = math.floor(data.BestHeight)
+	ls.Rebirths.Value = data.Rebirths
+end
+
+local function push(player)
+	updateLeaderstats(player)
+	local data = DataManager.Get(player)
+	if data then
+		PetFarms.Refresh(player, data)
+	end
+	DataUpdated:FireClient(player, snapshot(player))
+end
+
+-- ===================== JUGADORES =====================
+local function onPlayerAdded(player)
+	local data = DataManager.Load(player)
+	if not data then
+		return
+	end
+
+	local ls = Instance.new("Folder")
+	ls.Name = "leaderstats"
+	for _, name in ipairs({ "Fuerza", "Récord" }) do
+		local v = Instance.new("NumberValue")
+		v.Name = name
+		v.Parent = ls
+	end
+	local rb = Instance.new("IntValue")
+	rb.Name = "Rebirths"
+	rb.Parent = ls
+	ls.Parent = player
+
+	initFarm(data)
+	local plot = PetFarms.Assign(player)
+	push(player)
+	if plot then
+		NotifyEvent:FireClient(player, "🐾 Tu granja es la parcela " .. plot .. " (abajo del mapa)")
+	else
+		NotifyEvent:FireClient(player, "🐾 Las granjas de este servidor están llenas: tus mascotas te esperan a salvo")
+	end
+end
+
+Players.PlayerAdded:Connect(function(p)
+	hookCharacter(p)
+	onPlayerAdded(p)
+end)
+for _, p in ipairs(Players:GetPlayers()) do -- por si alguien entró antes de que corriera el script
+	hookCharacter(p)
+	task.spawn(onPlayerAdded, p)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	lastTrain[player] = nil
+	lastThrow[player] = nil
+	autoTrain[player] = nil
+	autoThrow[player] = nil
+	passCache[player] = nil
+	stopActivity(player, false)
+	activity[player] = nil
+end)
+
+GetDataFunc.OnServerInvoke = function(player)
+	return snapshot(player)
+end
+
+-- ===================== ENTRENAR =====================
+local function train(player, statName)
+	local data = DataManager.Get(player)
+	if not data then
+		return 0
+	end
+	local bonus = trainingBonus(player, statName)
+	if bonus <= 0 then
+		return 0 -- fuera de la zona no se farmea nada
+	end
+	local mult = Formulas.TrainMultiplier(data.Rebirths, equippedMults(data))
+	local gain = Config.Training.ClickGain * Config.Stats[statName].base * mult * bonus
+	data[statName] += gain
+	push(player)
+	return gain
+end
+
+TrainEvent.OnServerEvent:Connect(function(player, statName)
+	if typeof(statName) ~= "string" or not Config.Stats[statName] then
+		return
+	end
+	local now = os.clock()
+	if lastTrain[player] and now - lastTrain[player] < Config.TrainCooldown then
+		return
+	end
+	lastTrain[player] = now
+	train(player, statName)
+end)
+
+-- ===================== LANZAR =====================
+local function doThrow(player)
+	local data = DataManager.Get(player)
+	if not data then
+		return nil
+	end
+	local now = os.clock()
+	local cd = Formulas.ThrowCooldown(data.Agilidad)
+	if lastThrow[player] and now - lastThrow[player] < cd - 0.05 then
+		return { ok = false, reason = "cooldown" }
+	end
+	lastThrow[player] = now
+
+	local throwable = Config.Throwables[data.ThrowableLevel]
+	local biome = Formulas.GetBiome(data.Biome)
+	local variance = rng:NextNumber(0.85, 1.15) -- cada lanzamiento es un poco distinto
+	local height = Formulas.Height(data.Fuerza, data.Agilidad) * throwable.height * variance
+	local breakFactor = Formulas.BreakFactor(data.Dureza)
+	local score = Formulas.ThrowScore(height, breakFactor)
+	-- El bonus del objeto lanzable se aplica DESPUÉS del tope de suerte.
+	local luck = Formulas.Luck(score, biome.reqAltura) * throwable.luck
+	local pet = Formulas.RollPet(biome, luck, rng)
+	local coins = Formulas.Coins(score)
+	-- Probabilidad que tenía ESTA mascota en ESTE lanzamiento (para el anuncio)
+	local chance = 0
+	local chances = Formulas.PetChances(biome, luck)
+	for i, p in ipairs(biome.pets) do
+		if p == pet then
+			chance = chances[i]
+		end
+	end
+
+	data.TotalThrows += 1
+	data.Coins += coins
+
+	local before = unlockedBiomes(data)
+	local newRecord = height > data.BestHeight
+	if newRecord then
+		data.BestHeight = height
+	end
+	local after = unlockedBiomes(data)
+	local newUnlocks = {}
+	for i = #before + 1, #after do
+		table.insert(newUnlocks, after[i])
+	end
+
+	local added = false
+	if #data.Pets < Config.MaxInventory then
+		local id = HttpService:GenerateGUID(false)
+		table.insert(data.Pets, { id = id, name = pet.name })
+		autoPlace(data, id)
+		added = true
+	end
+
+	push(player)
+
+	return {
+		ok = true,
+		height = height,
+		breakFactor = breakFactor,
+		score = score,
+		luck = luck,
+		coins = coins,
+		throwable = throwable.id,
+		pet = { name = pet.name, rarity = pet.rarity, mult = pet.mult },
+		chance = chance,
+		biome = biome.id,
+		added = added,
+		newRecord = newRecord,
+		newUnlocks = newUnlocks,
+		cooldown = cd,
+	}
+end
+
+ThrowFunc.OnServerInvoke = doThrow
+
+-- ===================== OBJETOS LANZABLES =====================
+-- Compra el siguiente objeto de la lista (siempre se usa el mejor comprado).
+BuyThrowableFunc.OnServerInvoke = function(player)
+	local data = DataManager.Get(player)
+	if not data then
+		return false, "Sin datos"
+	end
+	local nextT = Config.Throwables[data.ThrowableLevel + 1]
+	if not nextT then
+		return false, "Ya tienes el mejor objeto"
+	end
+	if data.Coins < nextT.cost then
+		return false, "Te faltan " .. Formulas.Abbrev(nextT.cost - data.Coins) .. " monedas"
+	end
+	data.Coins -= nextT.cost
+	data.ThrowableLevel += 1
+	push(player)
+	return true, "¡Ahora lanzas: " .. nextT.id .. "!"
+end
+
+-- ===================== REBIRTH =====================
+RebirthFunc.OnServerInvoke = function(player)
+	local data = DataManager.Get(player)
+	if not data then
+		return false, "Sin datos"
+	end
+	local cost = Formulas.RebirthCost(data.Rebirths)
+	if totalStats(data) < cost then
+		return false, "Necesitas " .. Formulas.Abbrev(cost) .. " stats totales"
+	end
+	data.Fuerza, data.Agilidad, data.Dureza = 0, 0, 0
+	data.Rebirths += 1
+	-- Mantiene mascotas, récord, biomas, monedas y objeto lanzable.
+	push(player)
+	return true
+end
+
+-- ===================== MASCOTAS =====================
+-- Equipa o desequipa (toggle) una mascota por id.
+EquipFunc.OnServerInvoke = function(player, petId)
+	local data = DataManager.Get(player)
+	if not data or typeof(petId) ~= "string" then
+		return false
+	end
+	for i, id in ipairs(data.Equipped) do
+		if id == petId then
+			table.remove(data.Equipped, i)
+			push(player)
+			return true
+		end
+	end
+	local owns = false
+	for _, p in ipairs(data.Pets) do
+		if p.id == petId then
+			owns = true
+			break
+		end
+	end
+	if not owns or #data.Equipped >= Config.MaxEquippedPets then
+		return false
+	end
+	table.insert(data.Equipped, petId)
+	push(player)
+	return true
+end
+
+-- Fusiona 5 mascotas iguales NO doradas y NO equipadas en 1 Dorada.
+FuseFunc.OnServerInvoke = function(player, petName)
+	local data = DataManager.Get(player)
+	if not data or typeof(petName) ~= "string" or not Formulas.FindPet(petName) then
+		return false, "Mascota no válida"
+	end
+	local equippedSet = {}
+	for _, id in ipairs(data.Equipped) do
+		equippedSet[id] = true
+	end
+	local candidates = {}
+	for i, p in ipairs(data.Pets) do
+		if p.name == petName and not p.golden and not equippedSet[p.id] then
+			table.insert(candidates, i)
+			if #candidates == Config.Fusion.Amount then
+				break
+			end
+		end
+	end
+	if #candidates < Config.Fusion.Amount then
+		return false, string.format("Necesitas %d %s sin equipar", Config.Fusion.Amount, petName)
+	end
+	for i = #candidates, 1, -1 do -- borrar de atrás hacia delante para no mover índices
+		table.remove(data.Pets, candidates[i])
+	end
+	local goldenId = HttpService:GenerateGUID(false)
+	table.insert(data.Pets, { id = goldenId, name = petName, golden = true })
+	sanitizeFarm(data) -- las 5 fusionadas salen de la granja...
+	autoPlace(data, goldenId) -- ...y entra la dorada si hay hueco
+	push(player)
+	return true, "¡" .. petName .. " Dorado!"
+end
+
+-- Mete o saca (toggle) una mascota de tu granja.
+FarmPetFunc.OnServerInvoke = function(player, petId)
+	local data = DataManager.Get(player)
+	if not data or typeof(petId) ~= "string" then
+		return false
+	end
+	for i, id in ipairs(data.FarmPets) do
+		if id == petId then
+			table.remove(data.FarmPets, i)
+			push(player)
+			return true, "Ha salido de la granja"
+		end
+	end
+	local owns = false
+	for _, p in ipairs(data.Pets) do
+		if p.id == petId then
+			owns = true
+			break
+		end
+	end
+	if not owns then
+		return false, "Mascota no válida"
+	end
+	local cap = PetFarms.Capacity(data)
+	if #data.FarmPets >= cap then
+		return false, "Tu granja está llena (" .. cap .. "/" .. cap .. ")"
+	end
+	table.insert(data.FarmPets, petId)
+	push(player)
+	return true, "¡A la granja!"
+end
+
+-- Mejora de aforo (preparada para el futuro: con Config.PetFarm.MaxLevel = 0 está desactivada).
+UpgradeFarmFunc.OnServerInvoke = function(player)
+	local data = DataManager.Get(player)
+	if not data then
+		return false, "Sin datos"
+	end
+	local level = data.FarmLevel or 0
+	if level >= Config.PetFarm.MaxLevel then
+		return false, "¡Próximamente!"
+	end
+	local cost = Config.PetFarm.UpgradeCosts[level + 1]
+	if not cost then
+		return false, "¡Próximamente!"
+	end
+	if data.Coins < cost then
+		return false, "Te faltan " .. Formulas.Abbrev(cost - data.Coins) .. " monedas"
+	end
+	data.Coins -= cost
+	data.FarmLevel = level + 1
+	push(player)
+	return true, "Aforo de la granja: " .. PetFarms.Capacity(data)
+end
+
+-- ===================== BIOMAS =====================
+SetBiomeFunc.OnServerInvoke = function(player, biomeId)
+	local data = DataManager.Get(player)
+	if not data or typeof(biomeId) ~= "string" then
+		return false
+	end
+	local biome = Formulas.GetBiome(biomeId)
+	if not biome or data.BestHeight < biome.unlock then
+		return false
+	end
+	data.Biome = biomeId
+	push(player)
+	-- Aquí puedes teletransportar al jugador a la zona del bioma:
+	-- local spawn = workspace.Biomes:FindFirstChild(biomeId) ...
+	return true
+end
+
+-- ===================== AUTO (GAMEPASS) =====================
+-- SetAuto("Train", "Fuerza"|"Agilidad"|"Dureza"|nil)  ·  SetAuto("Throw", true|false)
+SetAutoFunc.OnServerInvoke = function(player, kind, value)
+	if kind == "Train" then
+		if value ~= nil and (typeof(value) ~= "string" or not Config.Stats[value]) then
+			return false
+		end
+		if value and not ownsPass(player, "AutoTrain") then
+			MarketplaceService:PromptGamePassPurchase(player, Config.GamePasses.AutoTrain)
+			return false, "Necesitas el gamepass Auto-Entrenar"
+		end
+		autoTrain[player] = value
+	elseif kind == "Throw" then
+		if value and not ownsPass(player, "AutoThrow") then
+			MarketplaceService:PromptGamePassPurchase(player, Config.GamePasses.AutoThrow)
+			return false, "Necesitas el gamepass Auto-Lanzar"
+		end
+		autoThrow[player] = value and true or nil
+	else
+		return false
+	end
+	push(player)
+	return true
+end
+
+local lastAutoTrain = {}
+task.spawn(function()
+	while true do
+		task.wait(0.1)
+		local now = os.clock()
+		for _, player in ipairs(Players:GetPlayers()) do
+			local stat = autoTrain[player]
+			if stat and now - (lastAutoTrain[player] or 0) >= Config.AutoTrainInterval then
+				lastAutoTrain[player] = now
+				train(player, stat)
+			end
+			if autoThrow[player] then
+				local result = doThrow(player)
+				if result and result.ok then
+					result.auto = true -- el cliente muestra la versión rápida, sin cinemática
+					ThrowResultEvent:FireClient(player, result)
+				end
+			end
+		end
+	end
+end)
+
+-- ===================== LEADERBOARD GLOBAL =====================
+local boardPart = Instance.new("Part")
+boardPart.Name = "LeaderboardGlobal"
+boardPart.Anchored = true
+boardPart.Size = Vector3.new(14, 18, 1)
+boardPart.CFrame = CFrame.lookAt(Config.Leaderboard.Pos, Config.Leaderboard.LookAt) -- en el Mercado
+boardPart.Color = Color3.fromRGB(25, 25, 35)
+boardPart.Parent = workspace
+
+local surface = Instance.new("SurfaceGui")
+surface.Face = Enum.NormalId.Front -- mira hacia Config.Leaderboard.LookAt
+surface.CanvasSize = Vector2.new(400, 520)
+surface.Parent = boardPart
+local boardLabel = Instance.new("TextLabel")
+boardLabel.Size = UDim2.fromScale(1, 1)
+boardLabel.BackgroundTransparency = 1
+boardLabel.TextColor3 = Color3.new(1, 1, 1)
+boardLabel.Font = Enum.Font.GothamBold
+boardLabel.TextSize = 26
+boardLabel.TextYAlignment = Enum.TextYAlignment.Top
+boardLabel.RichText = true
+boardLabel.Text = "🏆 TOP ALTURA\n\nCargando..."
+boardLabel.Parent = surface
+
+local nameCache = {}
+local function nameFor(userId)
+	if not nameCache[userId] then
+		local ok, name = pcall(Players.GetNameFromUserIdAsync, Players, userId)
+		nameCache[userId] = ok and name or ("#" .. userId)
+	end
+	return nameCache[userId]
+end
+
+task.spawn(function()
+	while true do
+		local ok, pages = pcall(function()
+			return DataManager.LeaderboardStore:GetSortedAsync(false, Config.Leaderboard.Top)
+		end)
+		if ok then
+			local lines = { "<b>🏆 TOP ALTURA</b>", "" }
+			for rank, entry in ipairs(pages:GetCurrentPage()) do
+				local userId = tonumber(string.sub(entry.key, 3)) -- clave "u_123"
+				table.insert(lines, string.format("%d. %s  %s m", rank, nameFor(userId), Formulas.Abbrev(entry.value)))
+			end
+			boardLabel.Text = table.concat(lines, "\n")
+		end
+		task.wait(Config.Leaderboard.Refresh)
+	end
+end)
+]]></ProtectedString></Properties></Item>
+</Item>
+<Item class="StarterPlayer" referent="RBX10"><Properties><string name="Name">StarterPlayer</string></Properties>
+<Item class="StarterPlayerScripts" referent="RBX11"><Properties><string name="Name">StarterPlayerScripts</string></Properties>
+<Item class="LocalScript" referent="RBX12"><Properties><string name="Name">ClientUI</string><ProtectedString name="Source"><![CDATA[-- LocalScript: StarterPlayer/StarterPlayerScripts/ClientUI
+-- Interfaz v2: colorida, con iconos y animaciones. Pensada para jugadores de 9 a 16 años:
+-- llamativa pero limpia (paneles oscuros + acentos de color vivos, texto con contorno, botones que "rebotan").
+-- Toda la UI se crea por código; cambia colores y fuentes en la tabla Theme.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Formulas = require(ReplicatedStorage:WaitForChild("Formulas"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+local Cinematic = require(script.Parent:WaitForChild("ThrowCinematic"))
+
+local player = Players.LocalPlayer
+local state = nil
+local throwing = false
+local nextThrowAt = 0
+local currentCooldown = 1
+local A = Formulas.Abbrev
+
+-- =====================================================================
+-- TEMA
+-- =====================================================================
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
+end
+
+local Theme = {
+	Title = Enum.Font.FredokaOne, -- redondeada y con personalidad, sin ser infantil
+	Body = Enum.Font.GothamBold,
+	Panel = rgb(22, 24, 46),
+	PanelSoft = rgb(34, 38, 68),
+	Outline = rgb(10, 10, 25),
+	White = rgb(255, 255, 255),
+	Muted = rgb(170, 175, 210),
+	Gold = rgb(255, 204, 51),
+	Green = rgb(60, 220, 120),
+	Red = rgb(255, 80, 90),
+	Stats = {
+		Fuerza   = { icon = "💪", a = rgb(255, 90, 80),  b = rgb(255, 160, 50) },
+		Agilidad = { icon = "⚡", a = rgb(30, 210, 140), b = rgb(20, 160, 255) },
+		Dureza   = { icon = "🛡️", a = rgb(150, 100, 255), b = rgb(80, 90, 230) },
+	},
+	Menu = {
+		Mascotas = { icon = "🐾", a = rgb(255, 110, 170), b = rgb(200, 70, 255) },
+		Biomas   = { icon = "🗺️", a = rgb(60, 200, 255),  b = rgb(40, 120, 255) },
+		Tienda   = { icon = "🛒", a = rgb(255, 200, 50),  b = rgb(255, 130, 40) },
+		Rebirth  = { icon = "🔄", a = rgb(170, 90, 255),  b = rgb(110, 60, 230) },
+		Auto     = { icon = "🤖", a = rgb(60, 220, 160),  b = rgb(30, 160, 120) },
+	},
+	Throw = { a = rgb(255, 120, 40), b = rgb(255, 60, 130) },
+}
+
+-- =====================================================================
+-- HELPERS DE UI
+-- =====================================================================
+local function make(className, props, parent)
+	local inst = Instance.new(className)
+	for k, v in pairs(props or {}) do
+		inst[k] = v
+	end
+	inst.Parent = parent
+	return inst
+end
+
+local function corner(parent, radius)
+	return make("UICorner", { CornerRadius = UDim.new(0, radius or 12) }, parent)
+end
+
+local function stroke(parent, color, thickness, transparency)
+	return make("UIStroke", {
+		Color = color or Theme.Outline, Thickness = thickness or 2,
+		Transparency = transparency or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, parent)
+end
+
+local function gradient(parent, a, b, rotation)
+	return make("UIGradient", { Color = ColorSequence.new(a, b), Rotation = rotation or 90 }, parent)
+end
+
+local function padding(parent, px)
+	return make("UIPadding", {
+		PaddingTop = UDim.new(0, px), PaddingBottom = UDim.new(0, px),
+		PaddingLeft = UDim.new(0, px), PaddingRight = UDim.new(0, px),
+	}, parent)
+end
+
+-- Texto con contorno oscuro (el estilo típico de los simuladores populares).
+local function text(props, parent)
+	local l = make("TextLabel", {
+		BackgroundTransparency = 1, TextColor3 = Theme.White, Font = Theme.Title,
+		TextScaled = true, TextStrokeTransparency = 0, TextStrokeColor3 = Theme.Outline,
+	}, parent)
+	for k, v in pairs(props) do
+		l[k] = v
+	end
+	return l
+end
+
+-- Icono: emoji de texto, o imagen si es "rbxassetid://...".
+local function icon(value, props, parent)
+	local inst
+	if typeof(value) == "string" and string.find(value, "rbxassetid://", 1, true) then
+		inst = make("ImageLabel", { BackgroundTransparency = 1, Image = value, ScaleType = Enum.ScaleType.Fit }, parent)
+	else
+		inst = text({ Text = value or "❔", TextStrokeTransparency = 1 }, parent)
+	end
+	for k, v in pairs(props) do
+		inst[k] = v
+	end
+	return inst
+end
+
+local function setIcon(inst, value)
+	if inst:IsA("ImageLabel") then
+		inst.Image = value
+	else
+		inst.Text = value
+	end
+end
+
+local clickSound = make("Sound", { SoundId = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.25 }, SoundService)
+
+-- Botón con "rebote": crece al pasar el ratón y se aplasta al pulsar.
+local function bouncy(button)
+	local scale = make("UIScale", {}, button)
+	local info = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local function to(v)
+		TweenService:Create(scale, info, { Scale = v }):Play()
+	end
+	button.MouseEnter:Connect(function() to(1.06) end)
+	button.MouseLeave:Connect(function() to(1) end)
+	button.MouseButton1Down:Connect(function() to(0.92) end)
+	button.MouseButton1Up:Connect(function() to(1.06) end)
+	button.Activated:Connect(function()
+		SoundService:PlayLocalSound(clickSound)
+	end)
+	return button
+end
+
+-- Botón de color con degradado + contorno. Devuelve botón, etiqueta y degradado.
+local function colorButton(label, a, b, props, parent)
+	local btn = make("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = Theme.White }, parent)
+	for k, v in pairs(props or {}) do
+		btn[k] = v
+	end
+	corner(btn, 12)
+	stroke(btn, Theme.Outline, 3)
+	local grad = gradient(btn, a, b, 90)
+	local lbl = text({ Text = label, Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4), ZIndex = btn.ZIndex }, btn)
+	bouncy(btn)
+	return btn, lbl, grad
+end
+
+local function setButtonColors(grad, a, b)
+	grad.Color = ColorSequence.new(a, b)
+end
+
+-- Barra de progreso.
+local function progressBar(props, parent, color)
+	local bg = make("Frame", { BackgroundColor3 = rgb(12, 12, 28), BorderSizePixel = 0 }, parent)
+	for k, v in pairs(props) do
+		bg[k] = v
+	end
+	corner(bg, 8)
+	local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = color or Theme.Green, BorderSizePixel = 0,
+		ZIndex = bg.ZIndex + 1 }, bg)
+	corner(fill, 8)
+	return bg, fill
+end
+
+-- =====================================================================
+-- RAÍZ + ESCALADO (se adapta a móvil / tablet / PC)
+-- =====================================================================
+local gui = make("ScreenGui", { Name = "MainUI", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling },
+	player:WaitForChild("PlayerGui"))
+
+local scalers = {}
+local function scaled(frame)
+	table.insert(scalers, make("UIScale", {}, frame))
+	return frame
+end
+local function updateScale()
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local size = camera.ViewportSize
+	local s = math.clamp(math.min(size.X / 1280, size.Y / 720), 0.55, 1.25)
+	for _, sc in ipairs(scalers) do
+		sc.Scale = s
+	end
+end
+
+-- =====================================================================
+-- BARRA SUPERIOR: monedas, récord, rebirths
+-- =====================================================================
+local topBar = scaled(make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8),
+	Size = UDim2.fromOffset(560, 46), BackgroundTransparency = 1,
+}, gui))
+make("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	Padding = UDim.new(0, 10),
+}, topBar)
+
+local function pill(iconText, color)
+	local f = make("Frame", { Size = UDim2.fromOffset(176, 46), BackgroundColor3 = Theme.Panel, BackgroundTransparency = 0.1 }, topBar)
+	corner(f, 23)
+	stroke(f, color, 3)
+	local circle = make("Frame", { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = color }, f)
+	corner(circle, 20)
+	icon(iconText, { Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1) }, circle)
+	return text({ Text = "0", Size = UDim2.new(1, -56, 0.7, 0), Position = UDim2.new(0, 50, 0.15, 0),
+		TextXAlignment = Enum.TextXAlignment.Left }, f)
+end
+local coinsText = pill("💰", Theme.Gold)
+local recordText = pill("🏆", rgb(80, 200, 255))
+local rebirthText = pill("🔄", rgb(170, 100, 255))
+
+-- =====================================================================
+-- COLUMNA IZQUIERDA: bioma actual + tarjetas de stats (clic = entrenar)
+-- =====================================================================
+local leftCol = scaled(make("Frame", {
+	AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0),
+	Size = UDim2.fromOffset(250, 330), BackgroundTransparency = 1,
+}, gui))
+make("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, leftCol)
+
+local biomeTag = make("Frame", { Size = UDim2.fromOffset(250, 44), BackgroundColor3 = Theme.Panel, BackgroundTransparency = 0.1,
+	LayoutOrder = 0 }, leftCol)
+corner(biomeTag, 12)
+stroke(biomeTag, rgb(60, 200, 255), 2)
+local biomeIcon = icon("🌿", { Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(6, 5) }, biomeTag)
+local biomeText = text({ Text = "Pradera", Size = UDim2.new(1, -54, 0.7, 0), Position = UDim2.new(0, 46, 0.15, 0),
+	TextXAlignment = Enum.TextXAlignment.Left }, biomeTag)
+
+local statValue = {}
+local statStroke = {}
+local tryTrain -- se define más abajo (entrenar = clic en el mundo o en la tarjeta)
+for i, statName in ipairs({ "Fuerza", "Agilidad", "Dureza" }) do
+	local st = Theme.Stats[statName]
+	local card = make("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(250, 82),
+		BackgroundColor3 = Theme.White, LayoutOrder = i }, leftCol)
+	corner(card, 16)
+	statStroke[statName] = stroke(card, Theme.Outline, 3)
+	gradient(card, st.a, st.b, 0)
+	bouncy(card)
+	local bubble = make("Frame", { Size = UDim2.fromOffset(62, 62), Position = UDim2.fromOffset(10, 10),
+		BackgroundColor3 = Theme.White, BackgroundTransparency = 0.75 }, card)
+	corner(bubble, 31)
+	icon(st.icon, { Size = UDim2.fromScale(0.7, 0.7), Position = UDim2.fromScale(0.15, 0.15) }, bubble)
+	text({ Text = statName, Size = UDim2.fromOffset(120, 24), Position = UDim2.fromOffset(82, 10),
+		TextXAlignment = Enum.TextXAlignment.Left }, card)
+	statValue[statName] = text({ Text = "0", Size = UDim2.fromOffset(120, 34), Position = UDim2.fromOffset(82, 36),
+		TextXAlignment = Enum.TextXAlignment.Left }, card)
+	local plus = make("Frame", { Size = UDim2.fromOffset(40, 40), Position = UDim2.new(1, -50, 0.5, -20),
+		BackgroundColor3 = Theme.White }, card)
+	corner(plus, 20)
+	stroke(plus, Theme.Outline, 2)
+	text({ Text = "+", TextColor3 = st.a, Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1),
+		TextStrokeTransparency = 1 }, plus)
+
+	card.Activated:Connect(function()
+		local ap = card.AbsolutePosition + card.AbsoluteSize / 2
+		tryTrain(statName, Vector2.new(ap.X, ap.Y))
+	end)
+end
+
+-- =====================================================================
+-- MENÚ DERECHO: botones grandes con icono
+-- =====================================================================
+local rightCol = scaled(make("Frame", {
+	AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0),
+	Size = UDim2.fromOffset(92, 500), BackgroundTransparency = 1,
+}, gui))
+make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, rightCol)
+
+local menuDots = {}
+local windows = {}
+local openWindow -- se define más abajo
+
+for i, name in ipairs({ "Mascotas", "Biomas", "Tienda", "Rebirth", "Auto" }) do
+	local m = Theme.Menu[name]
+	local btn = make("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(92, 92),
+		BackgroundColor3 = Theme.White, LayoutOrder = i }, rightCol)
+	corner(btn, 20)
+	stroke(btn, Theme.Outline, 3)
+	gradient(btn, m.a, m.b, 90)
+	bouncy(btn)
+	icon(m.icon, { Size = UDim2.fromOffset(50, 50), Position = UDim2.new(0.5, -25, 0, 8) }, btn)
+	text({ Text = name, Size = UDim2.new(1, -8, 0, 22), Position = UDim2.new(0, 4, 1, -28) }, btn)
+	-- Punto rojo de "tienes algo pendiente aquí"
+	local dot = make("Frame", { Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, -16, 0, -6),
+		BackgroundColor3 = Theme.Red, Visible = false }, btn)
+	corner(dot, 11)
+	stroke(dot, Theme.White, 2)
+	text({ Text = "!", Size = UDim2.fromScale(1, 1) }, dot)
+	menuDots[name] = dot
+	btn.Activated:Connect(function()
+		openWindow(name)
+	end)
+end
+
+-- =====================================================================
+-- ZONA INFERIOR: aviso de zona + chips de info + botón LANZAR con cooldown
+-- =====================================================================
+local bottom = scaled(make("Frame", {
+	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14),
+	Size = UDim2.fromOffset(440, 180), BackgroundTransparency = 1,
+}, gui))
+
+local zoneToast = make("Frame", { Size = UDim2.fromOffset(330, 34), Position = UDim2.new(0.5, -165, 0, 0),
+	BackgroundColor3 = rgb(255, 200, 50), Visible = false }, bottom)
+corner(zoneToast, 17)
+stroke(zoneToast, Theme.Outline, 2)
+local zoneText = text({ Text = "", Size = UDim2.new(1, -16, 0.75, 0), Position = UDim2.new(0, 8, 0.125, 0) }, zoneToast)
+
+local chips = make("Frame", { Size = UDim2.new(1, 0, 0, 36), Position = UDim2.fromOffset(0, 42), BackgroundTransparency = 1 }, bottom)
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	Padding = UDim.new(0, 8) }, chips)
+local function chip(iconText, color)
+	local f = make("Frame", { Size = UDim2.fromOffset(138, 36), BackgroundColor3 = Theme.Panel, BackgroundTransparency = 0.1 }, chips)
+	corner(f, 18)
+	stroke(f, color, 2)
+	icon(iconText, { Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(6, 5) }, f)
+	return text({ Text = "-", Size = UDim2.new(1, -44, 0.72, 0), Position = UDim2.new(0, 36, 0.14, 0),
+		TextXAlignment = Enum.TextXAlignment.Left }, f)
+end
+local heightChip = chip("📏", rgb(80, 200, 255))
+local luckChip = chip("🍀", Theme.Green)
+local breakChip = chip("💥", rgb(255, 120, 60))
+
+local throwBtn, throwLabel = colorButton("🚀 LANZAR", Theme.Throw.a, Theme.Throw.b, {
+	Size = UDim2.fromOffset(380, 88), Position = UDim2.new(0.5, -190, 1, -88),
+}, bottom)
+throwLabel.Size = UDim2.new(1, -24, 0.62, 0)
+throwLabel.Position = UDim2.new(0, 12, 0.1, 0)
+local hint = text({ Text = "Tecla F", Font = Theme.Body, TextColor3 = rgb(255, 235, 220), Size = UDim2.new(1, 0, 0.2, 0),
+	Position = UDim2.new(0, 0, 0.74, 0) }, throwBtn)
+-- Capa de cooldown: se va vaciando mientras esperas
+local cdOverlay = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 0.45,
+	BorderSizePixel = 0, ZIndex = 2 }, throwBtn)
+corner(cdOverlay, 12)
+
+-- =====================================================================
+-- AVISOS: toast pequeño y tarjeta de mascota conseguida
+-- =====================================================================
+local toast = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 64),
+	Size = UDim2.fromOffset(440, 44), BackgroundColor3 = Theme.Panel, Visible = false, ZIndex = 20 }, gui))
+corner(toast, 14)
+local toastStroke = stroke(toast, Theme.Gold, 3)
+local toastText = text({ Text = "", Size = UDim2.new(1, -20, 0.7, 0), Position = UDim2.new(0, 10, 0.15, 0) }, toast)
+
+local toastId = 0
+local function showToast(msg, color)
+	toastId += 1
+	local my = toastId
+	toastText.Text = msg
+	toastStroke.Color = color or Theme.Gold
+	toast.Visible = true
+	task.delay(2.2, function()
+		if toastId == my then
+			toast.Visible = false
+		end
+	end)
+end
+
+local petCard = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36),
+	Size = UDim2.fromOffset(340, 190), BackgroundColor3 = Theme.White, Visible = false, ZIndex = 15 }, gui))
+corner(petCard, 22)
+stroke(petCard, Theme.Outline, 4)
+local petCardGrad = gradient(petCard, Theme.Panel, Theme.PanelSoft, 90)
+local petCardPop = make("UIScale", {}, petCard)
+local petCardTitle = text({ Text = "¡NUEVA MASCOTA!", Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 10) }, petCard)
+local petCardIcon = icon("🐰", { Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0.5, -35, 0, 40) }, petCard)
+local petCardName = text({ Text = "", Size = UDim2.new(1, -20, 0, 32), Position = UDim2.fromOffset(10, 112) }, petCard)
+local petCardInfo = text({ Text = "", Font = Theme.Body, RichText = true, Size = UDim2.new(1, -20, 0, 22),
+	Position = UDim2.fromOffset(10, 150) }, petCard)
+
+local cardId = 0
+local function showPetCard(result)
+	cardId += 1
+	local my = cardId
+	local pet = Formulas.FindPet(result.pet.name)
+	local rarity = Config.Rarities[result.pet.rarity]
+	local c = rarity.color
+	if result.pet.rarity == "Secreto" then
+		petCardGrad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, rgb(255, 80, 80)), ColorSequenceKeypoint.new(0.25, rgb(255, 220, 60)),
+			ColorSequenceKeypoint.new(0.5, rgb(80, 255, 140)), ColorSequenceKeypoint.new(0.75, rgb(80, 160, 255)),
+			ColorSequenceKeypoint.new(1, rgb(200, 80, 255)),
+		})
+	else
+		petCardGrad.Color = ColorSequence.new(c:Lerp(Theme.White, 0.15), c:Lerp(Theme.Panel, 0.55))
+	end
+	petCardTitle.Text = rarity.tier >= 3 and ("✨ ¡" .. string.upper(rarity.label) .. "! ✨") or "¡NUEVA MASCOTA!"
+	setIcon(petCardIcon, pet and pet.icon or "❔")
+	petCardName.Text = result.pet.name .. "  x" .. tostring(result.pet.mult)
+	local info = string.format("📏 %s m  ·  💰 +%s", A(result.height), A(result.coins))
+	if result.newRecord then
+		info ..= "  ·  <font color='#FFD700'>¡RÉCORD!</font>"
+	end
+	if not result.added then
+		info ..= "  ·  <font color='#FF5A5A'>Inventario lleno</font>"
+	end
+	petCardInfo.Text = info
+
+	petCard.Visible = true
+	petCardPop.Scale = 0.3
+	TweenService:Create(petCardPop, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	task.delay(rarity.tier >= 3 and 3.5 or 2.2, function()
+		if cardId == my then
+			local t = TweenService:Create(petCardPop, TweenInfo.new(0.15), { Scale = 0 })
+			t:Play()
+			t.Completed:Wait()
+			if cardId == my then
+				petCard.Visible = false
+			end
+		end
+	end)
+	for _, id in ipairs(result.newUnlocks) do
+		local biome = Formulas.GetBiome(id)
+		showToast("🔓 ¡Nuevo bioma: " .. (biome and biome.icon or "") .. " " .. id .. "!", rgb(60, 200, 255))
+	end
+end
+
+-- =====================================================================
+-- VENTANAS (Mascotas, Biomas, Tienda, Rebirth, Auto)
+-- =====================================================================
+local currentWindow = nil
+
+local function createWindow(name)
+	local m = Theme.Menu[name]
+	local win = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(600, 420), BackgroundColor3 = Theme.Panel, Visible = false, ZIndex = 10 }, gui))
+	corner(win, 20)
+	stroke(win, Theme.Outline, 4)
+	local header = make("Frame", { Size = UDim2.new(1, 0, 0, 58), BackgroundColor3 = Theme.White }, win)
+	corner(header, 20)
+	gradient(header, m.a, m.b, 0)
+	-- tapa las esquinas redondeadas de abajo del header
+	local fix = make("Frame", { Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 1, -20),
+		BackgroundColor3 = Theme.White, BorderSizePixel = 0 }, header)
+	gradient(fix, m.a, m.b, 0)
+	icon(m.icon, { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(14, 9), ZIndex = 2 }, header)
+	text({ Text = name, Size = UDim2.new(0, 300, 0, 36), Position = UDim2.fromOffset(62, 11),
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2 }, header)
+	local close = colorButton("✕", Theme.Red, rgb(200, 40, 60), { Size = UDim2.fromOffset(42, 42),
+		Position = UDim2.new(1, -52, 0, 8), ZIndex = 2 }, header)
+	close.Activated:Connect(function()
+		openWindow(nil)
+	end)
+	local body = make("Frame", { Size = UDim2.new(1, -28, 1, -74), Position = UDim2.fromOffset(14, 66),
+		BackgroundTransparency = 1 }, win)
+	local pop = make("UIScale", {}, body)
+	windows[name] = { frame = win, body = body, pop = pop }
+	return body
+end
+
+function openWindow(name)
+	if currentWindow then
+		windows[currentWindow].frame.Visible = false
+	end
+	if name == nil or name == currentWindow then
+		currentWindow = nil
+		return
+	end
+	currentWindow = name
+	local w = windows[name]
+	w.frame.Visible = true
+	w.pop.Scale = 0.85
+	TweenService:Create(w.pop, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+end
+
+-- ---------- MASCOTAS ----------
+local petsBody = createWindow("Mascotas")
+local petMode = "Equipar"
+local petsInfo = text({ Text = "", Font = Theme.Body, Size = UDim2.new(0.6, 0, 0, 26),
+	TextXAlignment = Enum.TextXAlignment.Left }, petsBody)
+local modeBtn, modeLabel, modeGrad = colorButton("Modo: Equipar", rgb(60, 160, 255), rgb(40, 100, 230),
+	{ Size = UDim2.fromOffset(200, 36), Position = UDim2.new(1, -200, 0, -4) }, petsBody)
+local petsGrid = make("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -42), Position = UDim2.fromOffset(0, 40),
+	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 8, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y }, petsBody)
+make("UIGridLayout", { CellSize = UDim2.fromOffset(102, 118), CellPadding = UDim2.fromOffset(8, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder }, petsGrid)
+padding(petsGrid, 6)
+
+local lastPetsKey = nil
+local function renderPets()
+	local last = state.Pets[#state.Pets]
+	local farmList = state.FarmPets or {}
+	local key = #state.Pets .. "|" .. (last and last.id or "") .. "|" .. table.concat(state.Equipped, ",") .. "|" .. petMode
+		.. "|" .. table.concat(farmList, ",") .. "|" .. tostring(state.FarmCapacity)
+	if key == lastPetsKey then
+		return
+	end
+	lastPetsKey = key
+	for _, child in ipairs(petsGrid:GetChildren()) do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local equipped = {}
+	for _, id in ipairs(state.Equipped) do
+		equipped[id] = true
+	end
+	local inFarm = {}
+	for _, id in ipairs(farmList) do
+		inFarm[id] = true
+	end
+	petsInfo.Text = string.format("🎒 %d/%d  ·  ✅ %d/%d  ·  🏡 %d/%d", #state.Pets, Config.MaxInventory,
+		#state.Equipped, Config.MaxEquippedPets, #farmList, state.FarmCapacity or Config.PetFarm.BaseCapacity)
+
+	for _, owned in ipairs(state.Pets) do
+		local pet = Formulas.FindPet(owned.name)
+		if pet then
+			local rarity = Config.Rarities[pet.rarity]
+			local mult = Formulas.OwnedPetMult(owned)
+			local cell = make("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = Theme.White,
+				LayoutOrder = -rarity.tier * 100000 - math.floor(mult * 100) }, petsGrid)
+			corner(cell, 14)
+			stroke(cell, owned.golden and Theme.Gold or Theme.Outline, owned.golden and 4 or 3)
+			gradient(cell, rarity.color:Lerp(Theme.White, 0.2), rarity.color:Lerp(Theme.Panel, 0.5), 90)
+			bouncy(cell)
+			icon(pet.icon, { Size = UDim2.fromOffset(48, 48), Position = UDim2.new(0.5, -24, 0, 8) }, cell)
+			text({ Text = (owned.golden and "★ " or "") .. owned.name, Size = UDim2.new(1, -8, 0, 20),
+				Position = UDim2.fromOffset(4, 58) }, cell)
+			text({ Text = "x" .. string.format("%.2f", mult), TextColor3 = owned.golden and Theme.Gold or Theme.White,
+				Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 78) }, cell)
+			text({ Text = rarity.label, Font = Theme.Body, TextColor3 = rgb(230, 230, 240), Size = UDim2.new(1, -8, 0, 14),
+				Position = UDim2.fromOffset(4, 98) }, cell)
+			if equipped[owned.id] then
+				local badge = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -22, 0, -6),
+					BackgroundColor3 = Theme.Green, ZIndex = 3 }, cell)
+				corner(badge, 13)
+				stroke(badge, Theme.White, 2)
+				text({ Text = "✓", Size = UDim2.fromScale(1, 1) }, badge)
+			end
+			if inFarm[owned.id] then
+				local badge = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = UDim2.new(0, -4, 0, -6),
+					BackgroundColor3 = rgb(90, 200, 110), ZIndex = 3 }, cell)
+				corner(badge, 13)
+				stroke(badge, Theme.White, 2)
+				text({ Text = "🏡", Size = UDim2.fromScale(1, 1) }, badge)
+			end
+			cell.Activated:Connect(function()
+				if petMode == "Granja" then
+					local ok, msg = Remotes.ToggleFarmPet:InvokeServer(owned.id)
+					if msg then
+						showToast((ok and "🏡 " or "⚠️ ") .. msg, ok and rgb(90, 200, 110) or Theme.Red)
+					end
+				elseif petMode == "Fusionar" then
+					local ok, msg = Remotes.FusePet:InvokeServer(owned.name)
+					showToast((ok and "⭐ " or "⚠️ ") .. (msg or ""), ok and Theme.Gold or Theme.Red)
+				else
+					local ok = Remotes.EquipPet:InvokeServer(owned.id)
+					if not ok then
+						showToast("⚠️ Máximo " .. Config.MaxEquippedPets .. " equipadas", Theme.Red)
+					end
+				end
+			end)
+		end
+	end
+end
+
+modeBtn.Activated:Connect(function()
+	-- Equipar -> Fusionar -> Granja -> Equipar
+	petMode = (petMode == "Equipar" and "Fusionar") or (petMode == "Fusionar" and "Granja") or "Equipar"
+	if petMode == "Fusionar" then
+		modeLabel.Text = "⭐ Modo: Fusionar"
+		setButtonColors(modeGrad, rgb(255, 210, 60), rgb(255, 150, 30))
+		showToast("Toca una mascota: 5 iguales = 1 Dorada ★", Theme.Gold)
+	elseif petMode == "Granja" then
+		modeLabel.Text = "🏡 Modo: Granja"
+		setButtonColors(modeGrad, rgb(90, 220, 110), rgb(40, 160, 80))
+		showToast("Toca una mascota para meterla o sacarla de tu granja", rgb(90, 200, 110))
+	else
+		modeLabel.Text = "Modo: Equipar"
+		setButtonColors(modeGrad, rgb(60, 160, 255), rgb(40, 100, 230))
+	end
+	if state then
+		renderPets()
+	end
+end)
+
+-- ---------- BIOMAS ----------
+local biomesBody = createWindow("Biomas")
+local biomesList = make("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+	ScrollBarThickness = 8, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, biomesBody)
+make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, biomesList)
+padding(biomesList, 4)
+
+local biomeRows = {}
+for i, biome in ipairs(Config.Biomes) do
+	local row = make("Frame", { Size = UDim2.new(1, -12, 0, 76), BackgroundColor3 = Theme.PanelSoft, LayoutOrder = i }, biomesList)
+	corner(row, 14)
+	local rowStroke = stroke(row, Theme.Outline, 2)
+	icon(biome.icon, { Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(12, 12) }, row)
+	text({ Text = biome.id == "Volcan" and "Volcán" or biome.id, Size = UDim2.fromOffset(220, 28), Position = UDim2.fromOffset(76, 8),
+		TextXAlignment = Enum.TextXAlignment.Left }, row)
+	local req = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Muted, Size = UDim2.fromOffset(280, 16),
+		Position = UDim2.fromOffset(76, 36), TextXAlignment = Enum.TextXAlignment.Left }, row)
+	local _, barFill = progressBar({ Size = UDim2.fromOffset(260, 10), Position = UDim2.fromOffset(76, 56) }, row, rgb(60, 200, 255))
+	local go, goLabel, goGrad = colorButton("Ir", Theme.Green, rgb(30, 170, 90), { Size = UDim2.fromOffset(110, 46),
+		Position = UDim2.new(1, -122, 0.5, -23) }, row)
+	go.Activated:Connect(function()
+		local ok = Remotes.SetBiome:InvokeServer(biome.id)
+		if ok then
+			showToast("🌍 Ahora estás en " .. biome.icon .. " " .. biome.id, rgb(60, 200, 255))
+		elseif biome.id ~= (state and state.Biome) then
+			showToast("🔒 Necesitas un récord de " .. A(biome.unlock) .. " m", Theme.Red)
+		end
+	end)
+	biomeRows[biome.id] = { stroke = rowStroke, req = req, fill = barFill, label = goLabel, grad = goGrad }
+end
+
+local function renderBiomes(unlocked)
+	for _, biome in ipairs(Config.Biomes) do
+		local r = biomeRows[biome.id]
+		if biome.id == state.Biome then
+			r.label.Text = "📍 Aquí"
+			setButtonColors(r.grad, rgb(60, 200, 255), rgb(40, 120, 255))
+			r.stroke.Color = rgb(60, 200, 255)
+			r.stroke.Thickness = 3
+		elseif unlocked[biome.id] then
+			r.label.Text = "Ir ➜"
+			setButtonColors(r.grad, Theme.Green, rgb(30, 170, 90))
+			r.stroke.Color = Theme.Outline
+			r.stroke.Thickness = 2
+		else
+			r.label.Text = "🔒"
+			setButtonColors(r.grad, rgb(90, 90, 110), rgb(60, 60, 80))
+			r.stroke.Color = Theme.Outline
+			r.stroke.Thickness = 2
+		end
+		local progress = biome.unlock > 0 and math.clamp(state.BestHeight / biome.unlock, 0, 1) or 1
+		r.fill.Size = UDim2.fromScale(progress, 1)
+		r.req.Text = unlocked[biome.id] and ("✅ Desbloqueado · récord " .. A(biome.unlock) .. " m")
+			or string.format("Récord necesario: %s m  (%d%%)", A(biome.unlock), math.floor(progress * 100))
+	end
+end
+
+-- ---------- TIENDA (objetos lanzables) ----------
+local shopBody = createWindow("Tienda")
+text({ Text = "Mejora lo que lanzas: más altura y más suerte", Font = Theme.Body, TextColor3 = Theme.Muted,
+	Size = UDim2.new(1, 0, 0, 20) }, shopBody)
+local shopList = make("Frame", { Size = UDim2.new(1, 0, 1, -30), Position = UDim2.fromOffset(0, 30), BackgroundTransparency = 1 }, shopBody)
+make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, shopList)
+local shopRows = {}
+for i, t in ipairs(Config.Throwables) do
+	local row = make("Frame", { Size = UDim2.new(1, 0, 0, 56), BackgroundColor3 = Theme.PanelSoft, LayoutOrder = i }, shopList)
+	corner(row, 12)
+	local rowStroke = stroke(row, Theme.Outline, 2)
+	icon(t.icon, { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(10, 8) }, row)
+	text({ Text = t.id, Size = UDim2.fromOffset(170, 26), Position = UDim2.fromOffset(60, 6),
+		TextXAlignment = Enum.TextXAlignment.Left }, row)
+	text({ Text = string.format("📏 x%.2f   🍀 x%.2f", t.height, t.luck), Font = Theme.Body, TextColor3 = Theme.Muted,
+		Size = UDim2.fromOffset(220, 16), Position = UDim2.fromOffset(60, 34), TextXAlignment = Enum.TextXAlignment.Left }, row)
+	local buy, buyLabel, buyGrad = colorButton("", Theme.Gold, rgb(255, 140, 40), { Size = UDim2.fromOffset(170, 42),
+		Position = UDim2.new(1, -180, 0.5, -21) }, row)
+	buy.Activated:Connect(function()
+		local ok, msg = Remotes.BuyThrowable:InvokeServer()
+		showToast((ok and "🎉 " or "⚠️ ") .. (msg or ""), ok and Theme.Green or Theme.Red)
+	end)
+	shopRows[i] = { stroke = rowStroke, label = buyLabel, grad = buyGrad }
+end
+
+local function renderShop()
+	local _, level = Formulas.GetThrowable(state.Throwable)
+	for i, t in ipairs(Config.Throwables) do
+		local r = shopRows[i]
+		if i < level then
+			r.label.Text = "✓ Superado"
+			setButtonColors(r.grad, rgb(90, 90, 110), rgb(60, 60, 80))
+			r.stroke.Color = Theme.Outline
+		elseif i == level then
+			r.label.Text = "✓ En uso"
+			setButtonColors(r.grad, Theme.Green, rgb(30, 170, 90))
+			r.stroke.Color = Theme.Green
+		elseif i == level + 1 then
+			r.label.Text = "💰 " .. A(t.cost)
+			if state.Coins >= t.cost then
+				setButtonColors(r.grad, Theme.Gold, rgb(255, 140, 40))
+			else
+				setButtonColors(r.grad, rgb(120, 100, 60), rgb(90, 70, 40))
+			end
+			r.stroke.Color = Theme.Gold
+		else
+			r.label.Text = "🔒 " .. A(t.cost)
+			setButtonColors(r.grad, rgb(70, 70, 90), rgb(50, 50, 70))
+			r.stroke.Color = Theme.Outline
+		end
+	end
+end
+
+-- ---------- REBIRTH ----------
+local rebirthBody = createWindow("Rebirth")
+local rbTitle = text({ Text = "", Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 6) }, rebirthBody)
+local rbMult = text({ Text = "", RichText = true, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 54) }, rebirthBody)
+local _, rbFill = progressBar({ Size = UDim2.new(1, -80, 0, 26), Position = UDim2.new(0, 40, 0, 106) }, rebirthBody,
+	rgb(170, 100, 255))
+local rbProgress = text({ Text = "", Size = UDim2.new(1, -80, 0, 22), Position = UDim2.new(0, 40, 0, 108), ZIndex = 3 }, rebirthBody)
+text({ Text = "⚠️ Tus stats vuelven a 0.   ✅ Conservas mascotas, récord, biomas y monedas.", Font = Theme.Body,
+	TextColor3 = Theme.Muted, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 148) }, rebirthBody)
+local rbBtn, rbBtnLabel, rbGrad = colorButton("🔄 REBIRTH", rgb(170, 90, 255), rgb(110, 60, 230),
+	{ Size = UDim2.fromOffset(280, 70), Position = UDim2.new(0.5, -140, 0, 196) }, rebirthBody)
+rbBtn.Activated:Connect(function()
+	local ok, msg = Remotes.Rebirth:InvokeServer()
+	if ok then
+		showToast("🔄 ¡REBIRTH! Ahora entrenas más rápido", rgb(170, 100, 255))
+	else
+		showToast("⚠️ " .. (msg or "Aún no puedes"), Theme.Red)
+	end
+end)
+
+local function renderRebirth()
+	local per = Config.Rebirth.MultPerRebirth
+	local now = 1 + state.Rebirths * per
+	local nxt = 1 + (state.Rebirths + 1) * per
+	local total = state.Fuerza + state.Agilidad + state.Dureza
+	local progress = math.clamp(total / state.RebirthCost, 0, 1)
+	rbTitle.Text = "Rebirths: " .. state.Rebirths
+	rbMult.Text = string.format("Entreno x%.1f  ➜  <font color='#7CFF9B'>x%.1f</font>", now, nxt)
+	rbFill.Size = UDim2.fromScale(progress, 1)
+	rbProgress.Text = string.format("%s / %s stats", A(total), A(state.RebirthCost))
+	if progress >= 1 then
+		setButtonColors(rbGrad, rgb(170, 90, 255), rgb(110, 60, 230))
+		rbBtnLabel.Text = "🔄 REBIRTH"
+	else
+		setButtonColors(rbGrad, rgb(90, 80, 120), rgb(60, 55, 90))
+		rbBtnLabel.Text = "🔒 " .. math.floor(progress * 100) .. "%"
+	end
+end
+
+-- ---------- AUTO ----------
+local autoBody = createWindow("Auto")
+text({ Text = "🤖 Auto-Entrenar", Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 4),
+	TextXAlignment = Enum.TextXAlignment.Left }, autoBody)
+text({ Text = "Elige qué stat entrena sola (más lento que clicar, pero sin manos)", Font = Theme.Body, TextColor3 = Theme.Muted,
+	Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 36), TextXAlignment = Enum.TextXAlignment.Left }, autoBody)
+local autoTrainButtons = {}
+local autoOptions = { { key = nil }, { key = "Fuerza" }, { key = "Agilidad" }, { key = "Dureza" } }
+for i, opt in ipairs(autoOptions) do
+	local st = opt.key and Theme.Stats[opt.key]
+	local _, _, g = colorButton(st and (st.icon .. " " .. opt.key) or "⛔ OFF", rgb(70, 70, 90), rgb(50, 50, 70), {
+		Size = UDim2.fromOffset(130, 48), Position = UDim2.fromOffset((i - 1) * 140, 62) }, autoBody)
+	local b = g.Parent
+	autoTrainButtons[i] = { grad = g, key = opt.key }
+	b.Activated:Connect(function()
+		local ok, msg = Remotes.SetAuto:InvokeServer("Train", opt.key)
+		if not ok and msg then
+			showToast("💎 " .. msg, Theme.Gold)
+		end
+	end)
+end
+
+text({ Text = "🚀 Auto-Lanzar", Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 138),
+	TextXAlignment = Enum.TextXAlignment.Left }, autoBody)
+text({ Text = "Lanza solo en cuanto termina la espera", Font = Theme.Body, TextColor3 = Theme.Muted,
+	Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 170), TextXAlignment = Enum.TextXAlignment.Left }, autoBody)
+local autoThrowBtn, autoThrowLabel, autoThrowGrad = colorButton("⛔ OFF", rgb(70, 70, 90), rgb(50, 50, 70), {
+	Size = UDim2.fromOffset(200, 54), Position = UDim2.fromOffset(0, 196) }, autoBody)
+autoThrowBtn.Activated:Connect(function()
+	local ok, msg = Remotes.SetAuto:InvokeServer("Throw", not (state and state.AutoThrow))
+	if not ok and msg then
+		showToast("💎 " .. msg, Theme.Gold)
+	end
+end)
+
+local function renderAuto()
+	for _, b in ipairs(autoTrainButtons) do
+		if state.AutoTrain == b.key then
+			local st = b.key and Theme.Stats[b.key]
+			setButtonColors(b.grad, st and st.a or Theme.Red, st and st.b or rgb(200, 40, 60))
+		else
+			setButtonColors(b.grad, rgb(70, 70, 90), rgb(50, 50, 70))
+		end
+	end
+	if state.AutoThrow then
+		autoThrowLabel.Text = "✅ ON"
+		setButtonColors(autoThrowGrad, Theme.Green, rgb(30, 170, 90))
+	else
+		autoThrowLabel.Text = "⛔ OFF"
+		setButtonColors(autoThrowGrad, rgb(70, 70, 90), rgb(50, 50, 70))
+	end
+end
+
+-- =====================================================================
+-- PINTAR ESTADO
+-- =====================================================================
+local function render()
+	if not state then
+		return
+	end
+	coinsText.Text = A(state.Coins)
+	recordText.Text = A(state.BestHeight) .. " m"
+	rebirthText.Text = tostring(state.Rebirths)
+
+	local biome = Formulas.GetBiome(state.Biome)
+	setIcon(biomeIcon, biome and biome.icon or "🌍")
+	biomeText.Text = state.Biome == "Volcan" and "Volcán" or state.Biome
+	for statName, label in pairs(statValue) do
+		label.Text = A(state[statName])
+	end
+
+	heightChip.Text = "~" .. A(state.Height) .. " m"
+	luckChip.Text = "x" .. string.format("%.2f", state.Luck)
+	breakChip.Text = "x" .. string.format("%.2f", state.BreakFactor)
+	currentCooldown = state.Cooldown
+
+	local unlocked = {}
+	for _, id in ipairs(state.Unlocked) do
+		unlocked[id] = true
+	end
+
+	-- Puntos rojos del menú: algo que puedes hacer ya
+	menuDots.Rebirth.Visible = (state.Fuerza + state.Agilidad + state.Dureza) >= state.RebirthCost
+	menuDots.Tienda.Visible = state.NextThrowable ~= nil and state.Coins >= state.NextThrowable.cost
+	local canMove = false
+	for i, b in ipairs(Config.Biomes) do
+		local nextBiome = Config.Biomes[i + 1]
+		if b.id == state.Biome and nextBiome and unlocked[nextBiome.id] then
+			canMove = true
+		end
+	end
+	menuDots.Biomas.Visible = canMove
+
+	renderPets()
+	renderBiomes(unlocked)
+	renderShop()
+	renderRebirth()
+	renderAuto()
+end
+
+Remotes.DataUpdated.OnClientEvent:Connect(function(snap)
+	state = snap
+	render()
+end)
+
+-- =====================================================================
+-- ANIMACIÓN DEL LANZAMIENTO
+-- =====================================================================
+local function animateThrow(result)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local visualHeight = math.min(result.height, Config.Throw.VisualMaxStuds)
+	local startPos = root.Position + Vector3.new(0, 3, 0) + root.CFrame.LookVector * 3
+	local groundPos = startPos - Vector3.new(0, 5, 0)
+	local rarityColor = Config.Rarities[result.pet.rarity].color
+
+	local obj = make("Part", {
+		Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2.4, 2),
+		Color = Formulas.GetThrowable(result.throwable).color, Material = Enum.Material.SmoothPlastic,
+		Anchored = true, CanCollide = false, Position = startPos,
+	}, workspace)
+	-- Brilla con el color de la rareza que va a salir (pista visual antes de romperse)
+	make("Sparkles", { SparkleColor = rarityColor }, obj)
+
+	local upTime = 0.4 + math.min(visualHeight / 150, 1.2)
+	local up = TweenService:Create(obj, TweenInfo.new(upTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Position = startPos + Vector3.new(0, visualHeight, 0) })
+	local down = TweenService:Create(obj, TweenInfo.new(upTime * 0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Position = groundPos })
+	up:Play()
+	up.Completed:Wait()
+	down:Play()
+	down.Completed:Wait()
+
+	local boom = Instance.new("Explosion")
+	boom.Position = obj.Position
+	boom.BlastPressure = 0
+	boom.DestroyJointRadiusPercent = 0
+	boom.BlastRadius = math.min(4 * result.breakFactor, 30)
+	boom.Parent = workspace
+	obj:Destroy()
+end
+
+local function handleResult(result)
+	nextThrowAt = os.clock() + result.cooldown
+	currentCooldown = result.cooldown
+	if result.auto then
+		-- Auto-Lanzar: versión rápida (si no, la cinemática se repetiría sin parar)
+		animateThrow(result)
+		showPetCard(result)
+	else
+		-- Lanzamiento a mano: cinemática completa del vacío + anuncio de la mascota
+		local ok, err = pcall(Cinematic.Play, result, gui)
+		if not ok then
+			warn("[Cinemática] " .. tostring(err))
+			gui.Enabled = true
+			workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
+			showPetCard(result)
+		end
+	end
+end
+
+local function tryThrow()
+	if throwing or os.clock() < nextThrowAt then
+		return
+	end
+	throwing = true
+	local result = Remotes.Throw:InvokeServer()
+	if result and result.ok then
+		handleResult(result)
+	end
+	throwing = false
+end
+
+throwBtn.Activated:Connect(tryThrow)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.F then
+		task.spawn(tryThrow)
+	end
+end)
+if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+	hint.Text = "Toca para lanzar"
+end
+
+Remotes.ThrowResult.OnClientEvent:Connect(function(result)
+	task.spawn(handleResult, result)
+end)
+
+-- =====================================================================
+-- BUCLES: cooldown del botón + aviso de zona de entrenamiento
+-- =====================================================================
+task.spawn(function()
+	while true do
+		local left = nextThrowAt - os.clock()
+		if left > 0 then
+			cdOverlay.Size = UDim2.fromScale(math.clamp(left / currentCooldown, 0, 1), 1)
+			throwLabel.Text = string.format("⏳ %.1fs", left)
+		else
+			cdOverlay.Size = UDim2.fromScale(0, 1)
+			throwLabel.Text = "🚀 LANZAR"
+		end
+		task.wait(0.05)
+	end
+end)
+
+-- =====================================================================
+-- ENTRENAMIENTO EN LA GRANJA
+--   · Clic/toque en el mundo dentro de una zona  -> +1 (x rebirths/mascotas) de esa stat
+--   · Fuera de las zonas no se farmea nada
+--   · Aparato (tecla E en su cartel) -> te quedas haciendo la actividad, cada clic x1.3,
+--     hasta que pulsas "Salir" (o Espacio)
+-- =====================================================================
+local LeaveActivity = Remotes:WaitForChild("LeaveActivity")
+local CLICK_COOLDOWN = Config.TrainCooldown + 0.02 -- un pelín más que el servidor para no perder clics
+local lastClick = 0
+local lastWarn = 0
+
+local function currentModel()
+	local name = player:GetAttribute("Activity")
+	if not name then
+		return nil
+	end
+	local map = workspace:FindFirstChild("Map")
+	local eq = map and map:FindFirstChild("Equipment")
+	return eq and eq:FindFirstChild(name)
+end
+
+-- ¿Qué stat entrenaría ahora mismo un clic y con qué bonus?
+local function trainingContext()
+	local model = currentModel()
+	if model then
+		return model:GetAttribute("Stat"), Config.Training.EquipmentMult, model
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if root then
+		local stat = Formulas.ZoneAt(root.Position)
+		if stat then
+			return stat, 1, nil
+		end
+	end
+	return nil, 0, nil
+end
+
+local function fmtGain(n)
+	if n >= 1000 then
+		return A(n)
+	elseif math.abs(n - math.floor(n + 0.5)) < 0.05 then
+		return tostring(math.floor(n + 0.5))
+	end
+	return string.format("%.1f", n)
+end
+
+-- "+1 💪" flotante donde has hecho clic
+local function floatGain(statName, amount, screenPos)
+	local st = Theme.Stats[statName]
+	local lbl = text({
+		Text = "+" .. fmtGain(amount) .. " " .. st.icon, TextColor3 = st.a,
+		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(110, 40), ZIndex = 30,
+		Position = UDim2.fromOffset(screenPos.X + math.random(-12, 12), screenPos.Y),
+	}, gui)
+	lbl.TextStrokeTransparency = 0
+	TweenService:Create(lbl, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = lbl.Position - UDim2.fromOffset(0, 70), TextTransparency = 1, TextStrokeTransparency = 1,
+	}):Play()
+	task.delay(0.75, function()
+		lbl:Destroy()
+	end)
+end
+
+-- ---------- Animación de cada repetición en el aparato (solo visual, local) ----------
+local original = {} -- [part] = CFrame original (para que los tweens no se desplacen)
+local function baseCF(part)
+	original[part] = original[part] or part.CFrame
+	return original[part]
+end
+
+local function pulse(part, offsetCF, time)
+	local o = baseCF(part)
+	local t = TweenService:Create(part, TweenInfo.new(time or 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out,
+		0, true), { CFrame = o * offsetCF })
+	t:Play()
+end
+
+local function partsNamed(model, name)
+	local list = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name == name then
+			table.insert(list, d)
+		end
+	end
+	return list
+end
+
+local splashEmitter = nil
+local function doRep(model)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local spot = model:FindFirstChild("Spot")
+	if not (root and spot) then
+		return
+	end
+	local function rootTo(offset, time)
+		local t = TweenService:Create(root, TweenInfo.new(time or 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out,
+			0, true), { CFrame = spot.CFrame * offset })
+		t:Play()
+	end
+	local kind = model:GetAttribute("Rep")
+	if kind == "bob" then -- dominada: subes y bajas
+		rootTo(CFrame.new(0, 1.4, 0), 0.14)
+	elseif kind == "barbell" then -- press: la barra sube y baja
+		for _, b in ipairs(partsNamed(model, "Barra")) do
+			pulse(b, CFrame.new(0, 1.3, 0), 0.14)
+		end
+	elseif kind == "tire" then -- neumático: se levanta un poco
+		for _, b in ipairs(partsNamed(model, "Neumatico")) do
+			local o = baseCF(b)
+			local t = TweenService:Create(b, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true),
+				{ CFrame = CFrame.new(o.Position + Vector3.new(0, 1.6, 0)) * (o - o.Position) * CFrame.Angles(0, 0, math.rad(12)) })
+			t:Play()
+		end
+		rootTo(CFrame.new(0, 0.6, -0.6), 0.16)
+	elseif kind == "step" then -- cinta / escalera: zancada rápida
+		rootTo(CFrame.new(0, 0.45, 0), 0.08)
+	elseif kind == "breathe" then -- yoga / roca: respiración lenta
+		rootTo(CFrame.new(0, 0.35, 0), 0.25)
+	elseif kind == "splash" then -- cascada: salpicón de agua
+		if not (splashEmitter and splashEmitter.Parent == spot) then
+			splashEmitter = Instance.new("ParticleEmitter")
+			splashEmitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			splashEmitter.Color = ColorSequence.new(rgb(180, 230, 255))
+			splashEmitter.Size = NumberSequence.new(0.6, 0)
+			splashEmitter.Speed = NumberRange.new(6, 12)
+			splashEmitter.SpreadAngle = Vector2.new(60, 60)
+			splashEmitter.Lifetime = NumberRange.new(0.4, 0.7)
+			splashEmitter.Acceleration = Vector3.new(0, -30, 0)
+			splashEmitter.Rate = 0
+			splashEmitter.Parent = spot
+		end
+		splashEmitter:Emit(14)
+		rootTo(CFrame.new(0, -0.25, 0), 0.1)
+	elseif kind == "stick" then -- el Maestro te da con el bastón en el abdomen
+		for _, b in ipairs(partsNamed(model, "Baston")) do
+			pulse(b, CFrame.new(0, 0, -0.9) * CFrame.Angles(math.rad(-25), 0, 0), 0.1)
+		end
+		task.delay(0.08, function()
+			if root.Parent then
+				rootTo(CFrame.new(0, 0, 0.5), 0.08) -- encajas el golpe
+			end
+		end)
+	elseif kind == "wobble" then -- tronco de golpes: se tambalea
+		for _, b in ipairs(partsNamed(model, "Tronco")) do
+			pulse(b, CFrame.Angles(math.rad(7), 0, 0), 0.12)
+		end
+		rootTo(CFrame.new(0, 0, -0.5), 0.08)
+	end
+end
+
+-- ---------- Animación en bucle mientras estás en el aparato ----------
+local ANIM_FOLDERS = { run = "run", climb = "climb", sit = "sit", idle = "idle" }
+local activeTrack = nil
+
+local function stopActivityVisuals()
+	if activeTrack then
+		activeTrack:Stop(0.2)
+		activeTrack = nil
+	end
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.AutoRotate = true
+	end
+end
+
+local function startActivityVisuals(model)
+	stopActivityVisuals()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local animator = hum and hum:FindFirstChildOfClass("Animator")
+	if not animator then
+		return
+	end
+	hum.AutoRotate = false
+	-- Reutiliza las animaciones por defecto de Roblox (script "Animate" del personaje): valen para R6 y R15
+	local folderName = ANIM_FOLDERS[model:GetAttribute("Anim")] or "idle"
+	local animate = char:FindFirstChild("Animate")
+	local folder = animate and animate:FindFirstChild(folderName)
+	local anim = folder and folder:FindFirstChildOfClass("Animation")
+	if anim then
+		local ok, track = pcall(function()
+			return animator:LoadAnimation(anim)
+		end)
+		if ok and track then
+			track.Looped = true
+			track.Priority = Enum.AnimationPriority.Action
+			track:Play(0.2)
+			activeTrack = track
+		end
+	end
+end
+
+-- ---------- Botón Salir ----------
+local leaveBtn, leaveLabel = colorButton("🚪 Salir", rgb(255, 90, 90), rgb(200, 40, 80), {
+	Size = UDim2.fromOffset(170, 52), Position = UDim2.new(0.5, -85, 0, -62), Visible = false,
+}, bottom)
+leaveLabel.Size = UDim2.new(1, -16, 0.6, 0)
+leaveLabel.Position = UDim2.new(0, 8, 0.08, 0)
+local leaveHint = text({ Text = "Espacio", Font = Theme.Body, TextColor3 = rgb(255, 230, 230), Size = UDim2.new(1, 0, 0.26, 0),
+	Position = UDim2.new(0, 0, 0.7, 0) }, leaveBtn)
+if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+	leaveHint.Text = "Toca para salir"
+end
+
+local function leave()
+	if player:GetAttribute("Activity") then
+		LeaveActivity:FireServer()
+	end
+end
+leaveBtn.Activated:Connect(leave)
+
+player:GetAttributeChangedSignal("Activity"):Connect(function()
+	local model = currentModel()
+	leaveBtn.Visible = model ~= nil
+	if model then
+		startActivityVisuals(model)
+		showToast("✅ " .. tostring(model:GetAttribute("Label")) .. ": ¡haz clic para entrenar x"
+			.. tostring(Config.Training.EquipmentMult) .. "!", Theme.Stats[model:GetAttribute("Stat")].a)
+	else
+		stopActivityVisuals()
+	end
+end)
+player.CharacterAdded:Connect(function()
+	activeTrack = nil
+	leaveBtn.Visible = false
+end)
+
+-- ---------- Entrenar ----------
+tryTrain = function(wantedStat, screenPos)
+	if not gui.Enabled then
+		return -- durante la cinemática no se entrena
+	end
+	local now = os.clock()
+	if now - lastClick < CLICK_COOLDOWN then
+		return
+	end
+	local stat, bonus, model = trainingContext()
+	if not stat or (wantedStat and wantedStat ~= stat) then
+		if now - lastWarn > 1.5 then
+			lastWarn = now
+			if wantedStat then
+				local z = Config.Zones[wantedStat]
+				showToast("📍 Ve a " .. z.name .. " para entrenar " .. wantedStat, Theme.Stats[wantedStat].a)
+			else
+				showToast("📍 Entra en una zona de entrenamiento para farmear", Theme.Gold)
+			end
+		end
+		return
+	end
+	lastClick = now
+	Remotes.Train:FireServer(stat)
+	local mult = (state and state.TrainMult) or 1
+	floatGain(stat, Config.Training.ClickGain * Config.Stats[stat].base * mult * bonus, screenPos)
+	if model then
+		doRep(model)
+	end
+end
+
+-- Clic con ratón: al pulsar. Toque en móvil: solo si es un toque corto (no al girar la cámara).
+local touchStart = {}
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		tryTrain(nil, Vector2.new(input.Position.X, input.Position.Y))
+	elseif input.UserInputType == Enum.UserInputType.Touch then
+		touchStart[input] = { t = os.clock(), p = input.Position }
+	elseif input.KeyCode == Enum.KeyCode.Space then
+		leave()
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	local s = touchStart[input]
+	if not s then
+		return
+	end
+	touchStart[input] = nil
+	if os.clock() - s.t < 0.3 and (input.Position - s.p).Magnitude < 12 then
+		tryTrain(nil, Vector2.new(input.Position.X, input.Position.Y))
+	end
+end)
+
+-- =====================================================================
+-- BUCLES: cooldown del botón + aviso de zona / aparato
+-- =====================================================================
+task.spawn(function()
+	while true do
+		local left = nextThrowAt - os.clock()
+		if left > 0 then
+			cdOverlay.Size = UDim2.fromScale(math.clamp(left / currentCooldown, 0, 1), 1)
+			throwLabel.Text = string.format("⏳ %.1fs", left)
+		else
+			cdOverlay.Size = UDim2.fromScale(0, 1)
+			throwLabel.Text = "🚀 LANZAR"
+		end
+		task.wait(0.05)
+	end
+end)
+
+task.spawn(function()
+	while true do
+		local stat, bonus, model = trainingContext()
+		local msg, color = nil, nil
+		if stat then
+			local st = Theme.Stats[stat]
+			color = st.a
+			if model then
+				msg = string.format("%s %s · x%s por clic", st.icon, tostring(model:GetAttribute("Label")), tostring(bonus))
+			else
+				msg = string.format("%s %s · clic = +%s %s", st.icon, Config.Zones[stat].name,
+					fmtGain(Config.Training.ClickGain * ((state and state.TrainMult) or 1)), stat)
+			end
+		end
+		zoneToast.Visible = msg ~= nil and not leaveBtn.Visible
+		if msg then
+			zoneText.Text = msg
+			zoneToast.BackgroundColor3 = color
+		end
+		-- La tarjeta de la stat que estás entrenando brilla
+		for name, s in pairs(statStroke) do
+			if name == stat then
+				s.Color = Theme.Gold
+				s.Thickness = 5
+			else
+				s.Color = Theme.Outline
+				s.Thickness = 3
+			end
+		end
+		task.wait(0.2)
+	end
+end)
+
+-- =====================================================================
+-- MAPA: puestos del Mercado y avisos del servidor
+-- =====================================================================
+-- Los puestos del Mercado llevan en su ProximityPrompt el atributo OpenWindow con el nombre de la ventana.
+ProximityPromptService.PromptTriggered:Connect(function(prompt)
+	local windowName = prompt:GetAttribute("OpenWindow")
+	if windowName and windows[windowName] and currentWindow ~= windowName then
+		openWindow(windowName)
+	end
+end)
+Remotes:WaitForChild("Notify").OnClientEvent:Connect(function(msg)
+	showToast(msg, rgb(90, 200, 110))
+end)
+
+-- =====================================================================
+-- ARRANQUE
+-- =====================================================================
+while not workspace.CurrentCamera do
+	task.wait()
+end
+updateScale()
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+state = Remotes.GetData:InvokeServer()
+render()
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">ThrowCinematic</string><ProtectedString name="Source"><![CDATA[-- ModuleScript: StarterPlayer/StarterPlayerScripts/ThrowCinematic  (hijo al lado de ClientUI)
+-- Cinemática de lanzamiento estilo "gacha":
+--   1. Escena aparte: acantilado flotante de noche frente a un agujero hacia el vacío.
+--   2. Una copia de tu personaje coge impulso y lanza el objeto, que cae en el agujero.
+--   3. Oscuridad... y el agujero se ilumina y parpadea con el COLOR DE LA RAREZA.
+--   4. Sale el anuncio de la mascota: estrellas, rareza, multiplicador y probabilidad que tenía.
+-- Todo ocurre solo en tu pantalla (cliente). El resultado ya lo decidió el servidor antes.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Formulas = require(ReplicatedStorage:WaitForChild("Formulas"))
+
+local player = Players.LocalPlayer
+local Cinematic = {}
+
+-- =====================================================================
+-- AJUSTES
+-- =====================================================================
+local ORIGIN = Vector3.new(0, 900, 4000) -- dónde se construye la escena (lejos del mapa)
+local PIT_OFFSET = Vector3.new(0, -6, -46) -- centro del agujero respecto al acantilado
+local PIT_RADIUS = 18
+
+local function rgb(r, g, b)
+	return Color3.fromRGB(r, g, b)
+end
+local WHITE = rgb(255, 255, 255)
+local OUTLINE = rgb(10, 10, 25)
+local GOLD = rgb(255, 204, 51)
+local TITLE = Enum.Font.FredokaOne
+local BODY = Enum.Font.GothamBold
+
+-- Parpadeos según rareza: las mejores hacen más suspense.
+local BLINKS = { [0] = 1, [1] = 2, [2] = 2, [3] = 3, [4] = 3, [5] = 4 }
+
+-- =====================================================================
+-- HELPERS
+-- =====================================================================
+local function make(className, props, parent)
+	local inst = Instance.new(className)
+	for k, v in pairs(props or {}) do
+		inst[k] = v
+	end
+	inst.Parent = parent
+	return inst
+end
+
+local function tween(inst, time, props, style, dir)
+	local t = TweenService:Create(inst, TweenInfo.new(time, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+	t:Play()
+	return t
+end
+
+local skipping = false
+-- Espera que se corta si el jugador pulsa "Saltar".
+local function wait(t)
+	local start = os.clock()
+	while os.clock() - start < t do
+		if skipping then
+			return false
+		end
+		task.wait()
+	end
+	return true
+end
+
+local function rarityColor(rarityKey)
+	if rarityKey == "Secreto" then
+		return rgb(255, 255, 255)
+	end
+	return Config.Rarities[rarityKey].color
+end
+
+local RAINBOW = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, rgb(255, 80, 80)), ColorSequenceKeypoint.new(0.25, rgb(255, 220, 60)),
+	ColorSequenceKeypoint.new(0.5, rgb(80, 255, 140)), ColorSequenceKeypoint.new(0.75, rgb(80, 160, 255)),
+	ColorSequenceKeypoint.new(1, rgb(200, 80, 255)),
+})
+
+local function thousands(n)
+	local str = tostring(n)
+	local out = str:reverse():gsub("(%d%d%d)", "%1."):reverse()
+	if out:sub(1, 1) == "." then
+		out = out:sub(2)
+	end
+	return out
+end
+
+-- 0.004 -> "1 entre 250  (0,40%)"
+local function formatChance(p)
+	if not p or p <= 0 then
+		return "?"
+	end
+	local oneIn = math.max(1, math.floor(1 / p + 0.5))
+	local pct = p * 100
+	local pctText
+	if pct >= 10 then
+		pctText = string.format("%.0f", pct)
+	elseif pct >= 0.1 then
+		pctText = string.format("%.2f", pct)
+	else
+		pctText = string.format("%.4f", pct)
+	end
+	pctText = pctText:gsub("%.", ",")
+	return "1 entre " .. thousands(oneIn) .. "  (" .. pctText .. "%)"
+end
+
+-- =====================================================================
+-- ESCENARIO (se construye una vez y se reutiliza)
+-- =====================================================================
+local scene = nil
+
+local function buildScene()
+	local folder = make("Folder", { Name = "EscenaLanzamiento" }, workspace)
+	local rock = rgb(60, 58, 72)
+
+	-- Acantilado donde está el personaje
+	make("Part", { Name = "Acantilado", Anchored = true, Size = Vector3.new(26, 40, 26), Material = Enum.Material.Slate,
+		Color = rock, CFrame = CFrame.new(ORIGIN - Vector3.new(0, 20, 0)) }, folder)
+	-- Rocas flotantes de decoración
+	local rng = Random.new(7)
+	for i = 1, 14 do
+		local s = rng:NextNumber(4, 14)
+		make("Part", { Anchored = true, CanCollide = false, Size = Vector3.new(s, s * 0.7, s), Material = Enum.Material.Slate,
+			Color = rock:Lerp(rgb(30, 30, 45), rng:NextNumber()),
+			CFrame = CFrame.new(ORIGIN + Vector3.new(rng:NextNumber(-120, 120), rng:NextNumber(-60, 30), rng:NextNumber(-150, 20)))
+				* CFrame.Angles(rng:NextNumber(0, 6), rng:NextNumber(0, 6), rng:NextNumber(0, 6)) }, folder)
+	end
+
+	-- El agujero: anillo de roca + disco negro (el vacío) + disco de luz (apagado)
+	local pitCenter = ORIGIN + PIT_OFFSET
+	local vertical = CFrame.Angles(0, 0, math.rad(90)) -- los cilindros de Roblox van en el eje X
+	make("Part", { Name = "Borde", Anchored = true, Shape = Enum.PartType.Cylinder, Material = Enum.Material.Slate,
+		Color = rock, Size = Vector3.new(6, PIT_RADIUS * 2 + 10, PIT_RADIUS * 2 + 10),
+		CFrame = CFrame.new(pitCenter - Vector3.new(0, 3, 0)) * vertical }, folder)
+	make("Part", { Name = "Vacio", Anchored = true, CanCollide = false, Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.SmoothPlastic, Color = rgb(0, 0, 0), Size = Vector3.new(0.4, PIT_RADIUS * 2, PIT_RADIUS * 2),
+		CFrame = CFrame.new(pitCenter + Vector3.new(0, 0.1, 0)) * vertical }, folder)
+	-- Anillo mágico alrededor del agujero para que se vea en la oscuridad
+	make("Part", { Name = "AnilloMagico", Anchored = true, CanCollide = false, Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon, Color = rgb(130, 90, 255), Transparency = 0.2,
+		Size = Vector3.new(0.2, PIT_RADIUS * 2 + 2, PIT_RADIUS * 2 + 2),
+		CFrame = CFrame.new(pitCenter + Vector3.new(0, 0.05, 0)) * vertical }, folder)
+	-- Luz suave de "luna" sobre el acantilado para ver al personaje
+	local moon = make("Part", { Name = "Luna", Anchored = true, CanCollide = false, Transparency = 1, Size = Vector3.new(1, 1, 1),
+		CFrame = CFrame.new(ORIGIN + Vector3.new(6, 16, 6)) }, folder)
+	make("PointLight", { Range = 40, Brightness = 2.5, Color = rgb(170, 180, 255) }, moon)
+	local glow = make("Part", { Name = "Brillo", Anchored = true, CanCollide = false, Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon, Color = WHITE, Transparency = 1, Size = Vector3.new(0.4, PIT_RADIUS * 2 - 2, PIT_RADIUS * 2 - 2),
+		CFrame = CFrame.new(pitCenter + Vector3.new(0, 0.3, 0)) * vertical }, folder)
+	local light = make("PointLight", { Range = 60, Brightness = 0, Color = WHITE, Shadows = false }, glow)
+	-- Columna de luz que sube del agujero al final
+	local beam = make("Part", { Name = "Columna", Anchored = true, CanCollide = false, Shape = Enum.PartType.Cylinder,
+		Material = Enum.Material.Neon, Color = WHITE, Transparency = 1, Size = Vector3.new(160, 10, 10),
+		CFrame = CFrame.new(pitCenter + Vector3.new(0, 80, 0)) * vertical }, folder)
+	-- Partículas que salen del agujero
+	local att = make("Attachment", {}, glow)
+	local particles = make("ParticleEmitter", { Enabled = false, Rate = 60, Lifetime = NumberRange.new(1.2, 2),
+		Speed = NumberRange.new(20, 45), SpreadAngle = Vector2.new(25, 25), LightEmission = 1,
+		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.6), NumberSequenceKeypoint.new(1, 0) }),
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) }),
+		EmissionDirection = Enum.NormalId.Right }, att) -- "Right" del cilindro = hacia arriba
+
+	scene = {
+		folder = folder, glow = glow, light = light, beam = beam, particles = particles,
+		pitCenter = pitCenter, standPos = ORIGIN + Vector3.new(0, 3, -8),
+	}
+end
+
+-- =====================================================================
+-- COPIA DEL PERSONAJE + ANIMACIÓN DE LANZAR (sin assets: mueve el hombro)
+-- =====================================================================
+local function makeDummy()
+	local character = player.Character
+	if not character then
+		return nil
+	end
+	local old = character.Archivable
+	character.Archivable = true
+	local dummy = character:Clone()
+	character.Archivable = old
+	if not dummy then
+		return nil
+	end
+	for _, d in ipairs(dummy:GetDescendants()) do
+		if d:IsA("BaseScript") or d:IsA("Sound") then
+			d:Destroy()
+		end
+	end
+	local hum = dummy:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		hum.PlatformStand = true
+	end
+	local root = dummy:FindFirstChild("HumanoidRootPart")
+	if root then
+		root.Anchored = true
+	end
+	dummy.Name = "LanzadorCinematica"
+	-- mirando hacia el agujero
+	dummy:PivotTo(CFrame.lookAt(scene.standPos, Vector3.new(scene.pitCenter.X, scene.standPos.Y, scene.pitCenter.Z)))
+	dummy.Parent = scene.folder
+	return dummy
+end
+
+-- Devuelve el motor del hombro derecho y una función ángulo -> rotación.
+-- R15 ("RightShoulder") gira en el eje X; R6 ("Right Shoulder") en el eje Z. Ángulo positivo = brazo hacia delante.
+local function findShoulder(dummy)
+	for _, d in ipairs(dummy:GetDescendants()) do
+		if d:IsA("Motor6D") and d.Name == "RightShoulder" then
+			return d, function(a)
+				return CFrame.Angles(a, 0, 0)
+			end
+		elseif d:IsA("Motor6D") and d.Name == "Right Shoulder" then
+			return d, function(a)
+				return CFrame.Angles(0, 0, a)
+			end
+		end
+	end
+	return nil, nil
+end
+
+local function findHand(dummy)
+	return dummy:FindFirstChild("RightHand") or dummy:FindFirstChild("Right Arm") or dummy:FindFirstChild("HumanoidRootPart")
+end
+
+-- =====================================================================
+-- ANUNCIO DE LA MASCOTA
+-- =====================================================================
+local function showReveal(gui, result)
+	local pet = Formulas.FindPet(result.pet.name)
+	local rarity = Config.Rarities[result.pet.rarity]
+	local color = rarityColor(result.pet.rarity)
+	local isSecret = result.pet.rarity == "Secreto"
+
+	local overlay = make("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 1, ZIndex = 50 }, gui)
+	tween(overlay, 0.25, { BackgroundTransparency = 0.35 })
+
+	-- "Rayos" detrás de la tarjeta: un cuadrado enorme con degradado que gira
+	local rays = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.46),
+		Size = UDim2.fromOffset(700, 700), BackgroundColor3 = WHITE, BackgroundTransparency = 0.2, ZIndex = 51 }, overlay)
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, rays)
+	local raysGrad = make("UIGradient", {
+		Color = isSecret and RAINBOW or ColorSequence.new(color, color),
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(0.15, 1), NumberSequenceKeypoint.new(0.3, 0.2),
+			NumberSequenceKeypoint.new(0.45, 1), NumberSequenceKeypoint.new(0.6, 0.2), NumberSequenceKeypoint.new(0.75, 1),
+			NumberSequenceKeypoint.new(1, 0.2),
+		}),
+	}, rays)
+
+	local card = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.46),
+		Size = UDim2.fromOffset(460, 440), BackgroundColor3 = WHITE, ZIndex = 52 }, overlay)
+	make("UICorner", { CornerRadius = UDim.new(0, 26) }, card)
+	make("UIStroke", { Color = OUTLINE, Thickness = 5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, card)
+	make("UIGradient", { Rotation = 90,
+		Color = isSecret and RAINBOW or ColorSequence.new(color:Lerp(WHITE, 0.25), color:Lerp(rgb(20, 20, 40), 0.55)) }, card)
+	local pop = make("UIScale", { Scale = 0.2 }, card)
+
+	-- Escala según pantalla
+	local camera = workspace.CurrentCamera
+	local screenScale = math.clamp(math.min(camera.ViewportSize.X / 1280, camera.ViewportSize.Y / 720), 0.55, 1.25)
+	make("UIScale", { Scale = screenScale }, rays)
+
+	local function label(props)
+		local l = make("TextLabel", { BackgroundTransparency = 1, TextColor3 = WHITE, Font = TITLE, TextScaled = true,
+			TextStrokeTransparency = 0, TextStrokeColor3 = OUTLINE, ZIndex = 53 }, card)
+		for k, v in pairs(props) do
+			l[k] = v
+		end
+		return l
+	end
+
+	label({ Text = rarity.tier >= 3 and "✨ ¡INCREÍBLE! ✨" or "¡NUEVA MASCOTA!", Size = UDim2.new(1, -30, 0, 34),
+		Position = UDim2.fromOffset(15, 14) })
+	label({ Text = string.rep("★", rarity.tier + 1), TextColor3 = GOLD, Size = UDim2.new(1, -30, 0, 30), Position = UDim2.fromOffset(15, 50) })
+	local petIcon = pet and pet.icon or "❔"
+	if string.find(petIcon, "rbxassetid://", 1, true) then
+		make("ImageLabel", { BackgroundTransparency = 1, Image = petIcon, Size = UDim2.fromOffset(130, 130),
+			Position = UDim2.new(0.5, -65, 0, 86), ZIndex = 53 }, card)
+	else
+		label({ Text = petIcon, TextStrokeTransparency = 1, Size = UDim2.fromOffset(130, 130), Position = UDim2.new(0.5, -65, 0, 86) })
+	end
+	label({ Text = result.pet.name, Size = UDim2.new(1, -30, 0, 46), Position = UDim2.fromOffset(15, 222) })
+
+	-- Píldora con la rareza en su color
+	local pill = make("Frame", { Size = UDim2.fromOffset(200, 36), Position = UDim2.new(0.5, -100, 0, 274),
+		BackgroundColor3 = isSecret and rgb(30, 30, 30) or color, ZIndex = 53 }, card)
+	make("UICorner", { CornerRadius = UDim.new(0, 18) }, pill)
+	make("UIStroke", { Color = WHITE, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, pill)
+	make("TextLabel", { BackgroundTransparency = 1, Text = string.upper(rarity.label), TextColor3 = WHITE, Font = TITLE,
+		TextScaled = true, TextStrokeTransparency = 0, TextStrokeColor3 = OUTLINE, Size = UDim2.new(1, -16, 0.8, 0),
+		Position = UDim2.new(0, 8, 0.1, 0), ZIndex = 54 }, pill)
+
+	label({ Text = "🎲 Probabilidad: " .. formatChance(result.chance or 0), Size = UDim2.new(1, -40, 0, 28),
+		Position = UDim2.fromOffset(20, 322) })
+	local extra = string.format("💪 x%s entreno  ·  📏 %s m  ·  💰 +%s", tostring(result.pet.mult),
+		Formulas.Abbrev(result.height), Formulas.Abbrev(result.coins))
+	if result.newRecord then
+		extra ..= "  ·  <font color='#FFD700'>¡RÉCORD!</font>"
+	end
+	label({ Text = extra, Font = BODY, RichText = true, Size = UDim2.new(1, -40, 0, 22), Position = UDim2.fromOffset(20, 358) })
+	if not result.added then
+		label({ Text = "⚠️ Inventario lleno: no se ha guardado", Font = BODY, TextColor3 = rgb(255, 120, 120),
+			Size = UDim2.new(1, -40, 0, 18), Position = UDim2.fromOffset(20, 384) })
+	end
+	label({ Text = "Toca para continuar", Font = BODY, TextColor3 = rgb(220, 220, 235), Size = UDim2.new(1, -40, 0, 16),
+		Position = UDim2.new(0, 20, 1, -26) })
+
+	-- Entrada con rebote + rayos girando
+	tween(pop, 0.45, { Scale = screenScale }, Enum.EasingStyle.Back)
+	local spinning = true
+	task.spawn(function()
+		while spinning do
+			raysGrad.Rotation = (raysGrad.Rotation + 1) % 360
+			task.wait()
+		end
+	end)
+
+	-- Se cierra al tocar, o solo a los 6 segundos
+	local closed = false
+	overlay.Activated:Connect(function()
+		closed = true
+	end)
+	local start = os.clock()
+	while not closed and os.clock() - start < 6 do
+		task.wait()
+	end
+	spinning = false
+	tween(pop, 0.15, { Scale = 0 })
+	tween(overlay, 0.2, { BackgroundTransparency = 1 })
+	task.wait(0.2)
+	overlay:Destroy()
+end
+
+-- =====================================================================
+-- CINEMÁTICA COMPLETA
+-- =====================================================================
+function Cinematic.Play(result, mainGui)
+	if not scene then
+		buildScene()
+	end
+	skipping = false
+
+	local camera = workspace.CurrentCamera
+	local rarity = Config.Rarities[result.pet.rarity]
+	local color = rarityColor(result.pet.rarity)
+	local throwable = Formulas.GetThrowable(result.throwable)
+
+	-- Guardar y cambiar ambiente (noche, niebla morada)
+	local savedLighting = {
+		ClockTime = Lighting.ClockTime, Brightness = Lighting.Brightness, Ambient = Lighting.Ambient,
+		OutdoorAmbient = Lighting.OutdoorAmbient, FogEnd = Lighting.FogEnd, FogColor = Lighting.FogColor,
+	}
+	local savedFov = camera.FieldOfView
+	Lighting.ClockTime = 0
+	Lighting.Brightness = 2
+	Lighting.Ambient = rgb(100, 95, 150)
+	Lighting.OutdoorAmbient = rgb(110, 100, 160)
+	Lighting.FogColor = rgb(25, 18, 50)
+	Lighting.FogEnd = 900
+
+	if mainGui then
+		mainGui.Enabled = false
+	end
+	local gui = make("ScreenGui", { Name = "Cinematica", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 10 },
+		player:WaitForChild("PlayerGui"))
+	local skipBtn = make("TextButton", { Text = "⏩ Saltar", Font = TITLE, TextScaled = true, TextColor3 = WHITE,
+		TextStrokeTransparency = 0, TextStrokeColor3 = OUTLINE, BackgroundColor3 = rgb(30, 30, 50), BackgroundTransparency = 0.2,
+		AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -20, 1, -20), Size = UDim2.fromOffset(150, 48) }, gui)
+	make("UICorner", { CornerRadius = UDim.new(0, 14) }, skipBtn)
+	make("UIStroke", { Color = WHITE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, skipBtn)
+	skipBtn.Activated:Connect(function()
+		skipping = true
+	end)
+	-- Fundido de entrada
+	local fade = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 0, ZIndex = 40 }, gui)
+
+	local dummy = makeDummy()
+	local shoulder, armRot = nil, nil
+	if dummy then
+		shoulder, armRot = findShoulder(dummy)
+	end
+	local shoulderC0 = shoulder and shoulder.C0
+	local hand = dummy and findHand(dummy)
+
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.FieldOfView = 60
+	local pit = scene.pitCenter
+	local stand = scene.standPos
+
+	-- PLANO 1: por encima del hombro, mirando al agujero
+	-- PLANO 1: de lado, se ve al personaje entero y el agujero al fondo
+	local focus = stand:Lerp(pit, 0.3)
+	camera.CFrame = CFrame.lookAt(stand + Vector3.new(12, 3, 8), focus)
+	tween(fade, 0.4, { BackgroundTransparency = 1 })
+	tween(camera, 1.6, { CFrame = CFrame.lookAt(stand + Vector3.new(9, 3.5, 5), focus) }, Enum.EasingStyle.Sine)
+
+	-- El objeto en la mano
+	local obj = make("Part", { Shape = Enum.PartType.Ball, Size = Vector3.new(1.8, 2.1, 1.8), Anchored = true, CanCollide = false,
+		Color = throwable.color, Material = Enum.Material.SmoothPlastic,
+		Position = hand and hand.Position or stand + Vector3.new(1.5, 1, 0) }, scene.folder)
+	local a0 = make("Attachment", { Position = Vector3.new(0, 0.6, 0) }, obj)
+	local a1 = make("Attachment", { Position = Vector3.new(0, -0.6, 0) }, obj)
+	make("Trail", { Attachment0 = a0, Attachment1 = a1, Lifetime = 0.35, LightEmission = 1,
+		Color = ColorSequence.new(WHITE), Transparency = NumberSequence.new(0.2, 1) }, obj)
+
+	local ok = true
+	-- Coger impulso (brazo atrás)
+	if shoulder then
+		-- brazo arriba y hacia atrás (por encima de la cabeza)
+		tween(shoulder, 0.5, { C0 = shoulderC0 * armRot(math.rad(-160)) }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	end
+	local follow = true
+	task.spawn(function()
+		while follow and hand and obj.Parent do
+			obj.Position = hand.Position
+			task.wait()
+		end
+	end)
+	ok = wait(0.7)
+
+	-- LANZAR: brazo adelante y el objeto vuela en arco hasta el agujero
+	follow = false
+	if ok then
+		if shoulder then
+			tween(shoulder, 0.18, { C0 = shoulderC0 * armRot(math.rad(70)) }, Enum.EasingStyle.Quad)
+		end
+		local from = obj.Position
+		local apex = (from + pit) / 2 + Vector3.new(0, 22, 0)
+		local flight = 1.1
+		-- PLANO 2: la cámara sube y mira al agujero desde arriba
+		tween(camera, flight + 0.3, { CFrame = CFrame.lookAt(pit + Vector3.new(14, 46, 30), pit) }, Enum.EasingStyle.Sine)
+		local t0 = os.clock()
+		while os.clock() - t0 < flight and not skipping do
+			local t = (os.clock() - t0) / flight
+			-- curva de Bézier: mano → punto alto → agujero
+			local p = from:Lerp(apex, t):Lerp(apex:Lerp(pit, t), t)
+			obj.Position = p
+			task.wait()
+		end
+		obj.Position = pit
+		-- Cae dentro del vacío: se hunde y desaparece
+		tween(obj, 0.45, { Position = pit - Vector3.new(0, 14, 0), Size = Vector3.new(0.2, 0.2, 0.2) }, Enum.EasingStyle.Quad,
+			Enum.EasingDirection.In)
+		ok = wait(0.5)
+	end
+	obj:Destroy()
+
+	-- SILENCIO + PARPADEOS: el agujero se ilumina con el color de la rareza
+	if ok then
+		tween(camera, 3, { CFrame = CFrame.lookAt(pit + Vector3.new(10, 34, 22), pit) }, Enum.EasingStyle.Sine)
+		ok = wait(0.5)
+	end
+	scene.glow.Color = color
+	scene.light.Color = color
+	local blinks = BLINKS[rarity.tier] or 2
+	for i = 1, blinks do
+		if not ok then
+			break
+		end
+		-- El primer destello es blanco (suspense); los siguientes ya del color de la rareza
+		local c = (i == 1 and blinks > 1) and WHITE or color
+		scene.glow.Color = c
+		scene.light.Color = c
+		tween(scene.glow, 0.12, { Transparency = 0 })
+		tween(scene.light, 0.12, { Brightness = 6 + rarity.tier * 2 })
+		ok = wait(0.22)
+		tween(scene.glow, 0.25, { Transparency = 0.85 })
+		tween(scene.light, 0.25, { Brightness = 0.5 })
+		ok = ok and wait(0.35)
+	end
+
+	-- EXPLOSIÓN DE LUZ final: columna + partículas del color de la rareza
+	scene.glow.Color = color
+	scene.light.Color = color
+	scene.beam.Color = color
+	scene.particles.Color = result.pet.rarity == "Secreto" and RAINBOW or ColorSequence.new(color)
+	scene.glow.Transparency = 0
+	scene.light.Brightness = 10 + rarity.tier * 3
+	scene.beam.Transparency = 0.9
+	scene.beam.Size = Vector3.new(160, 6, 6)
+	tween(scene.beam, 0.4, { Transparency = 0.35, Size = Vector3.new(160, 14 + rarity.tier * 4, 14 + rarity.tier * 4) },
+		Enum.EasingStyle.Back)
+	scene.particles.Enabled = true
+	if ok then
+		ok = wait(0.9)
+	end
+
+	-- ANUNCIO
+	skipBtn.Visible = false
+	showReveal(gui, result)
+
+	-- LIMPIEZA: volver a la normalidad
+	scene.particles.Enabled = false
+	scene.glow.Transparency = 1
+	scene.light.Brightness = 0
+	scene.beam.Transparency = 1
+	if dummy then
+		dummy:Destroy()
+	end
+	for k, v in pairs(savedLighting) do
+		Lighting[k] = v
+	end
+	camera.FieldOfView = savedFov
+	camera.CameraType = Enum.CameraType.Custom
+	gui:Destroy()
+	if mainGui then
+		mainGui.Enabled = true
+	end
+end
+
+return Cinematic
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+</roblox>
