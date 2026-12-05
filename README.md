@@ -10,6 +10,7 @@ Juego de Roblox de lanzamiento con mascotas, granjas, zonas de entrenamiento e i
 - `capturas/` imágenes del mapa y las islas.
 - `vault/` notas de diseño, sistemas, código y mapa (se puede abrir como vault de Obsidian).
 - `LEEME.md` notas de instalación de la v0.6.
+- `CHANGELOG.md` registro de cada actualización, con capturas.
 - `versiones-anteriores/` la versión anterior del proyecto (`v0.5/`, con su `.rbxlx`, modelos de Studio y notas) y `JuegoLanzamiento.zip`.
 
 ## Cómo montarlo
