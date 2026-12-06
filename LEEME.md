@@ -1,14 +1,22 @@
-# JuegoLanzamiento v0.6 (Slop ALPHA 1.1)
+# JuegoLanzamiento v0.7 (Slop ALPHA 1.1): pulido para el lanzamiento
 
-Código de "Experiencia sin título" instalado en Slop ALPHA 1.1, más el mapa por zonas y las islas rehechas.
+Versión preparada para abrir el juego al público (9 a 16 años): música por zonas, guía de inicio, premio diario,
+códigos, extra por jugar con amigos, islas que multiplican el entrenamiento y varios arreglos.
 
-- `codigo/` scripts por servicio (ReplicatedStorage, ServerScriptService, StarterPlayerScripts). Los modelos 3D
-  (ReplicatedStorage.ModelosMascotas y ModelosLanzables) están en el place, no aquí.
-- `ActualizacionZonas.rbxmx` los 9 scripts nuevos o cambiados respecto a "sin título" (Config, DataManager, MapBuilder,
-  MapaZonas, PetFarms, BiomeBuilder, GameServer, ClientUI, MascotasGranja). Las correcciones posteriores ya están en `codigo/`.
-- `capturas/` el mapa y las 4 islas.
-- `vault/` las notas (50 La granja (mapa) actualizada y 51 Islas de los biomas nueva).
+## Cómo instalarla en el place
+1. En Studio, botón derecho en Workspace > **Insert from File** > `ActualizacionV07.rbxmx`.
+2. Dentro de la carpeta `ActualizacionV07` hay tres carpetas con los scripts nuevos o cambiados:
+   - `ReplicatedStorage`: **Config** y **Formulas** (sustituyen a los que hay).
+   - `ServerScriptService`: **DataManager** y **GameServer** (sustituyen a los que hay).
+   - `StarterPlayerScripts`: **ClientUI** y **Efectos** (sustituyen a los que hay) y **Musica** y **Tutorial** (nuevos).
+   Arrastra cada script a su servicio (en StarterPlayerScripts, dentro de StarterPlayer) y borra el viejo.
+3. Borra la carpeta `ActualizacionV07` vacía.
+4. Antes de publicar, repasa `vault/4 - Negocio y futuro/33 Lista para publicar.md`.
 
-Respaldos dentro del place (ServerStorage):
-- Respaldo_alpha_antes_sintitulo: todos los scripts que tenía la alpha antes de poner los de sin título.
-- Respaldo_sintitulo_antes_zonas: los scripts de sin título que cambió el mapa por zonas.
+Los datos guardados de la v0.6 siguen valiendo: se completan solos con los campos nuevos.
+
+## Contenido
+- `codigo/` todos los scripts de la v0.7 por servicio.
+- `ActualizacionV07.rbxmx` solo los 8 scripts nuevos o cambiados, para importar.
+- `vault/` notas de diseño (nuevas: 33 Lista para publicar, 48 Música ambiental, 49 Guía, premio diario, códigos y amigos).
+- `versiones-anteriores/v0.6/` la versión anterior completa (zip, modelo de Studio y su LEEME).

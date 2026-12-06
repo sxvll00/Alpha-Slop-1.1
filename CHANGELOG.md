@@ -2,6 +2,37 @@
 
 Cada actualización del juego aparece aquí, la más reciente arriba.
 
+## v0.7 (Slop ALPHA 1.1) · 6 de diciembre de 2026
+
+Pulido para el lanzamiento público. El juego ahora suena, enseña a jugar a quien entra por primera vez y da motivos para volver cada día.
+
+**Novedades**
+- 🎵 **Música ambiental por zona**: cada parte de la granja (lobby, mercado, entrenamiento, granjas) y cada isla (Desierto, Tundra, Volcán, Cosmos) tiene su canción, y de noche la granja cambia a una más tranquila. Al cambiar de zona, la música pasa de una a otra con un fundido suave. Las canciones se cambian en `Config.Musica`.
+- 🧭 **Guía de los primeros pasos**: 4 pasos con una flecha de luz (ir a entrenar, entrenar, lanzar y equipar la mascota). Al acabarla te dan **+500 monedas** y te dice el siguiente objetivo. Se puede saltar.
+- 🎁 **Premio diario**: 7 días seguidos, cada vez mejor, y el día 7 trae un **Huevo Quimera gratis**. Se abre solo al entrar.
+- 🎟️ **Códigos**: menú Más → Códigos. Para empezar: `LANZAMIENTO`, `SLOP` y `QUIMERA`.
+- 👥 **Jugar con amigos**: +10 % de entrenamiento por cada amigo en el servidor (hasta +30 %).
+- 🏝️ **Las islas entrenan más**: cada clic en las zonas de una isla vale ×3 (Desierto), ×15 (Tundra), ×80 (Volcán) y ×400 (Cosmos). Antes, desde la Tundra subir costaba horas.
+- ⚙️ **Ajustes**: interruptores para la música y los efectos de sonido (se guardan).
+- 📱 **Móvil**: la interfaz ya no se queda tan pequeña en teléfonos, para que los botones se toquen bien.
+
+**Arreglos**
+- Ya no se pierde progreso si sales y entras en otro servidor muy rápido (bloqueo de sesión en el guardado).
+- Los sonidos de victoria y récord se cortaban a los 1,5 s la primera vez que sonaban.
+- Los ajustes nuevos se añaden solos a los datos guardados de la v0.6.
+- Pequeña fuga de memoria del auto-entrenar al salir jugadores.
+
+**Normas de Roblox para menores**: los huevos solo se compran con monedas del juego (nunca con Robux) y enseñan sus probabilidades, no hay texto libre que vean otros jugadores y las compras usan la ventana oficial de Roblox. Lo que falta hacer en el Creator Hub está en `vault/4 - Negocio y futuro/33 Lista para publicar.md`.
+
+**Archivos tocados**
+- Cambiados: `Config`, `Formulas`, `DataManager`, `GameServer`, `ClientUI`, `Efectos`.
+- Nuevos: `StarterPlayerScripts/Musica`, `StarterPlayerScripts/Tutorial`.
+- Modelo para importar: `ActualizacionV07.rbxmx` (los 8 scripts). Cómo instalarlo: `LEEME.md`.
+- Vault: notas nuevas 33, 48 y 49; actualizadas 00 Índice y 40 Zonas de entrenamiento.
+- La v0.6 completa pasa a `versiones-anteriores/v0.6/` y sus capturas a `capturas/v0.6/`.
+
+**Capturas**: esta vez no hay. Los cambios se hicieron fuera de Roblox Studio y no se pudo abrir el juego para sacarlas. Se añadirán en `capturas/v0.7/` al probarlo en Studio.
+
 ## v0.6 (Slop ALPHA 1.1) · 5 de diciembre de 2026
 
 Primera versión subida a GitHub. Instala el código de "Experiencia sin título" en Slop ALPHA 1.1, con el mapa por zonas y las islas de los biomas rehechas.
@@ -15,12 +46,12 @@ Primera versión subida a GitHub. Instala el código de "Experiencia sin título
 
 | Vista general | Granjas | Lobby |
 |---|---|---|
-| ![](capturas/1-vista-general.jpg) | ![](capturas/2-granjas.jpg) | ![](capturas/3-lobby.jpg) |
+| ![](capturas/v0.6/1-vista-general.jpg) | ![](capturas/v0.6/2-granjas.jpg) | ![](capturas/v0.6/3-lobby.jpg) |
 
 | Mercado | Entrenamiento |
 |---|---|
-| ![](capturas/4-mercado.jpg) | ![](capturas/5-entrenamiento.jpg) |
+| ![](capturas/v0.6/4-mercado.jpg) | ![](capturas/v0.6/5-entrenamiento.jpg) |
 
 | Desierto | Tundra | Volcán | Cosmos |
 |---|---|---|---|
-| ![](capturas/6-isla-desierto.jpg) | ![](capturas/7-isla-tundra.jpg) | ![](capturas/8-isla-volcan.jpg) | ![](capturas/9-isla-cosmos.jpg) |
+| ![](capturas/v0.6/6-isla-desierto.jpg) | ![](capturas/v0.6/7-isla-tundra.jpg) | ![](capturas/v0.6/8-isla-volcan.jpg) | ![](capturas/v0.6/9-isla-cosmos.jpg) |

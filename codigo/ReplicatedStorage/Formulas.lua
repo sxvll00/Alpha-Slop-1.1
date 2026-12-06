@@ -264,13 +264,14 @@ function Formulas.GetThrowable(id: string)
 	return Config.Throwables[1], 1
 end
 
--- ¿En la zona de qué stat está esta posición? Devuelve "Fuerza"/"Agilidad"/"Dureza" (y el nombre de la zona) o nil.
+-- ¿En la zona de qué stat está esta posición? Devuelve "Fuerza"/"Agilidad"/"Dureza", el nombre de la zona y el
+-- multiplicador de la zona (1 en la granja; Config.Mundos[x].trainMult en las islas), o nil.
 -- Mira las zonas de la granja y las de cada isla de bioma (Config.Mundos).
 function Formulas.ZoneAt(position: Vector3)
 	for stat, zone in pairs(Config.Zones) do
 		local d = position - zone.center
 		if math.abs(d.X) <= zone.size.X / 2 and math.abs(d.Z) <= zone.size.Z / 2 then
-			return stat, zone.name
+			return stat, zone.name, 1
 		end
 	end
 	for _, mundo in pairs(Config.Mundos or {}) do
@@ -279,7 +280,7 @@ function Formulas.ZoneAt(position: Vector3)
 			for stat, zone in pairs(mundo.zones) do
 				local d = rel - zone.offset
 				if math.abs(d.X) <= zone.size / 2 and math.abs(d.Z) <= zone.size / 2 then
-					return stat, zone.name
+					return stat, zone.name, mundo.trainMult or 1
 				end
 			end
 		end
@@ -293,6 +294,18 @@ function Formulas.MundoAt(position: Vector3)
 		local rel = position - mundo.origin
 		if Vector2.new(rel.X, rel.Z).Magnitude <= mundo.radius + 60 then
 			return id
+		end
+	end
+	return nil
+end
+
+-- ¿En qué zona de la granja está esta posición? Devuelve la clave de Config.Map.Areas ("Lobby", "Mercado",
+-- "Entrenamiento", "Granjas") o nil. Lo usa la música ambiental.
+function Formulas.AreaAt(position: Vector3)
+	for key, area in pairs(Config.Map.Areas) do
+		local d = position - area.center
+		if math.abs(d.X) <= area.size.X / 2 and math.abs(d.Z) <= area.size.Z / 2 then
+			return key
 		end
 	end
 	return nil

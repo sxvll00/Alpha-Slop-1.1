@@ -76,6 +76,9 @@ function Efectos.Sound(key, pitch, volume)
 	if not def or not def.id or def.id == "" then
 		return
 	end
+	if SoundService:GetAttribute("SonidosOn") == false then
+		return -- Ajustes ⚙️: efectos de sonido apagados (v0.7)
+	end
 	local s = soundCache[key]
 	if not s then
 		s = make("Sound", { SoundId = def.id, Volume = def.vol or 0.5 }, SoundService)
@@ -86,8 +89,15 @@ function Efectos.Sound(key, pitch, volume)
 	c.Volume = (volume or 1) * (def.vol or 0.5)
 	c.Parent = SoundService
 	c:Play()
-	task.delay(math.max(1, c.TimeLength / math.max(c.PlaybackSpeed, 0.1)) + 0.5, function()
+	-- v0.7: antes se borraba a los 1,5 s si el audio aún no había cargado (TimeLength = 0) y se cortaba.
+	-- Ahora se borra al acabar, con un tope de seguridad.
+	c.Ended:Once(function()
 		c:Destroy()
+	end)
+	task.delay(math.max(8, c.TimeLength / math.max(c.PlaybackSpeed, 0.1) + 1), function()
+		if c.Parent then
+			c:Destroy()
+		end
 	end)
 end
 

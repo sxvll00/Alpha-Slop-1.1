@@ -8,6 +8,9 @@ local RunService = game:GetService("RunService")
 
 local STORE_NAME = "PlayerData_v1" -- cambia la versión si quieres resetear a todos
 local AUTOSAVE_INTERVAL = 120
+local LOCK_TTL = 300  -- segundos que vale el bloqueo de sesión sin refrescar (el autosave lo refresca)
+local LOCK_WAIT = 5   -- intentos de carga esperando a que otro servidor suelte los datos
+local LOCK_RETRY = 6  -- segundos entre intentos
 
 -- pcall: en un sitio sin publicar GetDataStore puede fallar; entonces store queda nil y Load usa datos temporales.
 local okStore, store = pcall(DataStoreService.GetDataStore, DataStoreService, STORE_NAME)
@@ -24,6 +27,7 @@ local DataManager = {}
 DataManager.Profiles = {} -- [player] = data
 DataManager.NoSave = {}   -- [player] = true si jugamos sin DataStore (solo en Studio)
 local saving = {}          -- [player] = true mientras se guarda (evita dos guardados a la vez)
+local releasing = {}       -- [player] = true en el último guardado (al salir): suelta el bloqueo de sesión
 local lastBoardValue = {}  -- [player] = último récord enviado al leaderboard (no gastar cuota si no cambia)
 
 local function defaultData()
@@ -40,7 +44,11 @@ local function defaultData()
 		FarmLevel = 0,  -- nivel de la granja de mascotas (aforo = Config.PetFarm); mejoras desactivadas de momento
 		Coins = 0,
 		ThrowableLevel = 1, -- índice en Config.Throwables del mejor objeto comprado (siempre usas el mejor)
-		Settings = { cinematic = "Raras", lowFx = false }, -- ajustes del jugador (ventana ⚙️)
+		Settings = { cinematic = "Raras", lowFx = false, music = true, sfx = true }, -- ajustes del jugador (ventana ⚙️)
+		-- v0.7
+		TutorialDone = false, -- guía de los primeros pasos acabada (o saltada)
+		Daily = { day = 0, streak = 0 }, -- premio diario: último día reclamado (días desde 1970, UTC) y racha
+		CodesUsed = {},       -- { [CODIGO] = true }
 	}
 end
 
@@ -50,6 +58,16 @@ local function reconcile(data)
 		if data[k] == nil then
 			data[k] = v
 		end
+	end
+	-- Ajustes nuevos dentro de Settings (el bucle de arriba solo rellena el primer nivel)
+	for k, v in pairs(defaultData().Settings) do
+		if data.Settings[k] == nil then
+			data.Settings[k] = v
+		end
+	end
+	-- v0.7: quien ya había jugado antes no tiene que hacer la guía de los primeros pasos
+	if data.TutorialDone == false and (data.TotalThrows or 0) > 0 and #data.Pets > 0 then
+		data.TutorialDone = true
 	end
 	-- v0.6: la fusión pasa a ser evolución. Las Doradas (golden) son ahora fase 2, nivel 10.
 	for _, owned in ipairs(data.Pets) do
@@ -84,9 +102,38 @@ function DataManager.Load(player: Player)
 	local key = "u_" .. player.UserId
 	local ok, data = false, nil
 	if store then
-		ok, data = retry(function()
-			return store:GetAsync(key)
-		end)
+		-- Bloqueo de sesión (v0.7): si el jugador cambia de servidor muy rápido, el servidor viejo puede estar
+		-- guardando todavía. Esperamos a que suelte sus datos (como mucho LOCK_WAIT intentos) para no cargar
+		-- una copia antigua y perder progreso.
+		for attempt = 1, LOCK_WAIT do
+			local locked = false
+			ok, data = retry(function()
+				local loaded = nil
+				store:UpdateAsync(key, function(old)
+					loaded = old
+					locked = false -- UpdateAsync puede repetir esta función si hay conflicto
+					if old == nil then
+						return nil -- jugador nuevo: no hay nada que bloquear
+					end
+					local lock = old._lock
+					if attempt < LOCK_WAIT and typeof(lock) == "table" and lock.job ~= game.JobId
+						and os.time() - (lock.t or 0) < LOCK_TTL then
+						locked = true
+						return nil -- otro servidor lo tiene: no escribimos y esperamos
+					end
+					old._lock = { job = game.JobId, t = os.time() }
+					return old
+				end)
+				return loaded
+			end)
+			if not ok or not locked then
+				break
+			end
+			task.wait(LOCK_RETRY)
+			if not player.Parent then
+				return nil
+			end
+		end
 	end
 	if not ok then
 		if RunService:IsStudio() then
@@ -121,6 +168,12 @@ function DataManager.Save(player: Player)
 	end
 	saving[player] = true
 	local key = "u_" .. player.UserId
+	-- Mientras juega, los datos llevan el bloqueo de este servidor; al salir (Release) se guarda sin él.
+	if releasing[player] then
+		data._lock = nil
+	else
+		data._lock = { job = game.JobId, t = os.time() }
+	end
 	retry(function()
 		store:UpdateAsync(key, function()
 			return data
@@ -146,7 +199,9 @@ function DataManager.Get(player: Player)
 end
 
 function DataManager.Release(player: Player)
+	releasing[player] = true
 	DataManager.Save(player)
+	releasing[player] = nil
 	DataManager.Profiles[player] = nil
 	DataManager.NoSave[player] = nil
 	lastBoardValue[player] = nil
@@ -171,6 +226,7 @@ game:BindToClose(function()
 	for player in pairs(DataManager.Profiles) do
 		pending += 1
 		task.spawn(function()
+			releasing[player] = true
 			DataManager.Save(player)
 			pending -= 1
 		end)

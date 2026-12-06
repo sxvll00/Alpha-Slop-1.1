@@ -32,6 +32,8 @@ Simulador/granja de Roblox: **entrenas stats → lanzas un objeto hacia arriba �
 - [[43 Leaderboard global]]: top 10 de altura de todos los servidores
 - [[44 Auto-entrenar y auto-lanzar]]: con gamepass
 - [[47 Granjas de mascotas]]: una parcela por jugador, aforo 10 (ampliable) (v0.4)
+- [[48 Música ambiental]]: una canción por zona y por isla, con fundidos (v0.7)
+- [[49 Guía, premio diario, códigos y amigos]]: lo nuevo para el lanzamiento (v0.7)
 
 ## 6 - Interfaz
 - [[45 Interfaz]]: estilo, colores, distribución y ventanas (v2, pensada para 9 a 16 años)
@@ -44,3 +46,4 @@ Simulador/granja de Roblox: **entrenas stats → lanzas un objeto hacia arriba �
 - [[30 Monetización]]
 - [[31 Hoja de ruta]]
 - [[32 Preguntas abiertas]]
+- [[33 Lista para publicar]]: normas de Roblox para menores y pasos antes de abrir el juego (v0.7)

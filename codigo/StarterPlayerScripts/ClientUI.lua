@@ -28,6 +28,8 @@ local A = Formulas.Abbrev
 local settings = {
 	cinematic = "Raras", -- "Raras" (Épico o mejor) | "Siempre" | "Nunca"
 	lowFx = false,
+	music = true, -- v0.7: música ambiental (script Musica)
+	sfx = true,   -- v0.7: efectos de sonido (Efectos.Sound)
 }
 local hudHidden = false
 
@@ -95,6 +97,8 @@ local Theme = {
 		Rebirth  = { icon = "🔄", a = rgb(170, 90, 255),  b = rgb(110, 60, 230) },
 		Auto     = { icon = "🤖", a = rgb(60, 220, 160),  b = rgb(30, 160, 120) },
 		Ajustes  = { icon = "⚙️", a = rgb(150, 160, 190), b = rgb(90, 100, 135) },
+		Diario   = { icon = "🎁", a = rgb(255, 120, 120), b = rgb(255, 70, 160) },
+		["Códigos"] = { icon = "🎟️", a = rgb(80, 200, 255), b = rgb(120, 90, 255) },
 		["Más"]  = { icon = "➕", a = rgb(120, 130, 175), b = rgb(70, 80, 125) },
 	},
 	Throw = { a = rgb(255, 120, 40), b = rgb(255, 60, 130) },
@@ -249,7 +253,9 @@ local function updateScale()
 		return
 	end
 	local size = camera.ViewportSize
-	local s = math.clamp(math.min(size.X / 1280, size.Y / 720), 0.55, 1.25)
+	-- En móvil, un poco más grande que la regla general para que los botones se puedan tocar bien (v0.7)
+	local minScale = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled) and 0.62 or 0.55
+	local s = math.clamp(math.min(size.X / 1280, size.Y / 720), minScale, 1.25)
 	for _, sc in ipairs(scalers) do
 		sc.Scale = s
 	end
@@ -396,6 +402,7 @@ local openWindow -- se define más abajo
 local openEvoPanel, fillEvoPanel, evoPanel -- panel de evolución (se define con la ventana de Mascotas)
 local renderPets -- se define más abajo (la ventana de Mascotas solo se pinta si está abierta)
 local renderGoal, popNumber -- se definen más abajo
+local renderDaily -- v0.7: ventana del premio diario (se define más abajo)
 local lastCoins = nil
 local settingsLoaded = false
 local moreFlyout -- botones secundarios (Rebirth, Auto, Ajustes) que salen al pulsar "Más"
@@ -439,10 +446,10 @@ for i, name in ipairs({ "Mascotas", "Tienda", "Biomas" }) do
 end
 local moreBtn = menuButton("Más", 78, rightCol, 4)
 moreFlyout = make("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0, -10, 0.5, 0),
-	Size = UDim2.fromOffset(3 * 70 + 16, 66), BackgroundTransparency = 1, Visible = false }, moreBtn)
+	Size = UDim2.fromOffset(5 * 66 + 4 * 8, 66), BackgroundTransparency = 1, Visible = false }, moreBtn)
 make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
 	Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, moreFlyout)
-for i, name in ipairs({ "Rebirth", "Auto", "Ajustes" }) do
+for i, name in ipairs({ "Diario", "Códigos", "Rebirth", "Auto", "Ajustes" }) do
 	menuButton(name, 66, moreFlyout, i)
 end
 
@@ -1245,7 +1252,7 @@ cineGrad.Parent.Activated:Connect(function()
 end)
 paintCine()
 
-local _, fxLabel, fxGrad = settingRow(74, "🌦️ Efectos del cielo", "Bajos = menos lluvia, sin brillo ni rayos (móviles)")
+local _, fxLabel, fxGrad = settingRow(66, "🌦️ Efectos del cielo", "Bajos = menos lluvia, sin brillo ni rayos (móviles)")
 local function paintFx()
 	fxLabel.Text = settings.lowFx and "🔋 Bajos" or "✨ Altos"
 	if settings.lowFx then
@@ -1263,12 +1270,48 @@ fxGrad.Parent.Activated:Connect(function()
 end)
 paintFx()
 
-local _, hideLabel, hideGrad = settingRow(148, "👁️ Ocultar interfaz", "Para ver el cielo o grabar. Tecla H o el ojo para volver")
+local _, hideLabel, hideGrad = settingRow(264, "👁️ Ocultar interfaz", "Para ver el cielo o grabar. Tecla H o el ojo para volver")
 hideLabel.Text = "👁️ Ocultar"
 setButtonColors(hideGrad, rgb(255, 160, 70), rgb(230, 100, 50))
 
 local skyInfo = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Muted, Size = UDim2.new(1, 0, 0, 20),
-	Position = UDim2.fromOffset(0, 230) }, settingsBody)
+	Position = UDim2.fromOffset(0, 326) }, settingsBody)
+
+-- v0.7: música y efectos de sonido (se guardan con tus datos)
+do
+	local function toggleRow(y, title, desc, key, onLabel, offLabel, apply)
+		local btn, label, grad = settingRow(y, title, desc)
+		local function paint()
+			label.Text = settings[key] and onLabel or offLabel
+			if settings[key] then
+				setButtonColors(grad, Theme.Green, rgb(30, 170, 90))
+			else
+				setButtonColors(grad, rgb(90, 90, 110), rgb(60, 60, 80))
+			end
+			apply(settings[key])
+		end
+		btn.Activated:Connect(function()
+			settings[key] = not settings[key]
+			paint()
+			Remotes.SaveSettings:FireServer(settings)
+		end)
+		paint()
+		return paint
+	end
+	local paintMusic = toggleRow(132, "🎵 Música", "Una canción distinta en cada zona y en cada isla", "music",
+		"🎵 Sí", "🔇 No", function(on)
+			SoundService:SetAttribute("MusicaOn", on)
+		end)
+	local paintSfx = toggleRow(198, "🔊 Efectos de sonido", "Monedas, rarezas, récords...", "sfx",
+		"🔊 Sí", "🔇 No", function(on)
+			SoundService:SetAttribute("SonidosOn", on)
+		end)
+	-- applySnapshot llama a esto cuando llegan los ajustes guardados
+	windows.Ajustes.repaintSound = function()
+		paintMusic()
+		paintSfx()
+	end
+end
 
 -- Botón flotante para volver a mostrar el HUD (en móvil no hay tecla H)
 local showGui = make("ScreenGui", { Name = "MostrarHUD", ResetOnSpawn = false, Enabled = false },
@@ -1299,6 +1342,137 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		setHudHidden(not hudHidden)
 	end
 end)
+
+-- ---------- PREMIO DIARIO (v0.7) ----------
+-- 7 días seguidos; el 7º trae un Huevo Quimera. Se abre solo al entrar si hay premio, y el menú "Más" lleva
+-- un punto rojo mientras esté sin recoger.
+do
+	local body = createWindow("Diario")
+	local streakText = text({ Text = "", Font = Theme.Body, Size = UDim2.new(1, 0, 0, 24),
+		TextXAlignment = Enum.TextXAlignment.Left }, body)
+	local row = make("Frame", { Size = UDim2.new(1, 0, 0, 170), Position = UDim2.fromOffset(0, 34), BackgroundTransparency = 1 }, body)
+	make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8),
+		HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, row)
+	local cards = {}
+	for i, reward in ipairs(Config.DailyRewards) do
+		local card = make("Frame", { Size = UDim2.fromOffset(72, 160), BackgroundColor3 = Theme.PanelSoft, LayoutOrder = i }, row)
+		corner(card, 14)
+		local st = stroke(card, Theme.Outline, 3)
+		text({ Text = "Día " .. i, Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 6) }, card)
+		icon(reward.egg and "🥚" or "💰", { Size = UDim2.fromOffset(40, 40), Position = UDim2.new(0.5, -20, 0, 34) }, card)
+		local amount = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Gold, Size = UDim2.new(1, -8, 0, 18),
+			Position = UDim2.fromOffset(4, 82) }, card)
+		text({ Text = reward.egg and "+ Huevo" or "", Font = Theme.Body, TextColor3 = rgb(40, 230, 170),
+			Size = UDim2.new(1, -8, 0, 16), Position = UDim2.fromOffset(4, 104) }, card)
+		local check = text({ Text = "✅", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 126), Visible = false }, card)
+		cards[i] = { frame = card, stroke = st, amount = amount, check = check, reward = reward }
+	end
+	local claimBtn, claimLabel, claimGrad = colorButton("🎁 ¡Recoger!", Theme.Green, rgb(30, 170, 90),
+		{ Size = UDim2.fromOffset(260, 56), Position = UDim2.new(0.5, -130, 1, -100) }, body)
+	local tip = text({ Text = "Entra cada día para no perder la racha. Se renueva a medianoche (hora UTC).", Font = Theme.Body,
+		TextColor3 = Theme.Muted, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 1, -30) }, body)
+	tip.TextScaled = true
+
+	-- Monedas que daría ahora el premio de un día (las mismas cuentas que el servidor)
+	local function coinsFor(reward)
+		local perThrow = Formulas.Coins(Formulas.ThrowScore(state.Height or 0, state.BreakFactor or 1))
+		return (reward.coins or 0) + (reward.throws or 0) * perThrow
+	end
+
+	local busy = false
+	local autoOpened = false
+	renderDaily = function()
+		if not state or state.DailyNext == nil then
+			return
+		end
+		local today = state.DailyNext
+		for i, c in ipairs(cards) do
+			c.amount.Text = A(coinsFor(c.reward))
+			local done = i < today or (i == today and not state.DailyReady)
+			c.check.Visible = done
+			c.frame.BackgroundColor3 = done and rgb(40, 90, 70) or Theme.PanelSoft
+			c.stroke.Color = (i == today) and Theme.Gold or Theme.Outline
+			c.stroke.Thickness = (i == today) and 4 or 3
+		end
+		if state.DailyReady then
+			streakText.Text = string.format("🔥 Toca el día %d de %d", today, #cards)
+			claimLabel.Text = "🎁 ¡Recoger!"
+			setButtonColors(claimGrad, Theme.Green, rgb(30, 170, 90))
+		else
+			streakText.Text = string.format("🔥 Racha: %d día%s. ¡Vuelve mañana!", today, today == 1 and "" or "s")
+			claimLabel.Text = "✅ Recogido hoy"
+			setButtonColors(claimGrad, rgb(90, 90, 110), rgb(60, 60, 80))
+		end
+		-- La primera vez que hay premio en esta sesión, se abre la ventana sola (pero no encima del tutorial)
+		if state.DailyReady and not autoOpened and state.TutorialDone then
+			autoOpened = true
+			task.delay(2, function()
+				if currentWindow == nil and not Lighting:GetAttribute("Cinematica") then
+					openWindow("Diario")
+				end
+			end)
+		end
+	end
+
+	claimBtn.Activated:Connect(function()
+		if busy or not (state and state.DailyReady) then
+			return
+		end
+		busy = true
+		local result = Remotes:WaitForChild("ClaimDaily"):InvokeServer()
+		if result and result.ok then
+			Efectos.Sound("Record", 1, 0.8)
+			Efectos.Confetti(60)
+			Efectos.Banner("🎁 ¡PREMIO DEL DÍA " .. result.day .. "!", "+" .. A(result.coins) .. " monedas", Theme.Gold, { hold = 1.6 })
+			addFeed("🎁 Premio diario: 💰" .. A(result.coins), Theme.Gold)
+			if result.egg and result.egg.ok then
+				openWindow(nil)
+				AbrirHuevo.Play(result.egg)
+			end
+		else
+			showToast("⚠️ " .. (result and result.msg or "No se pudo recoger"), Theme.Red)
+		end
+		busy = false
+	end)
+end
+
+-- ---------- CÓDIGOS (v0.7) ----------
+-- El texto solo se compara con Config.Codigos en el servidor; nadie más lo ve.
+do
+	local body = createWindow("Códigos")
+	text({ Text = "¿Tienes un código? Escríbelo aquí", Size = UDim2.new(1, 0, 0, 30) }, body)
+	text({ Text = "Los códigos nuevos se anuncian en la descripción del juego y en el grupo.", Font = Theme.Body,
+		TextColor3 = Theme.Muted, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 34) }, body)
+	local box = make("TextBox", { Text = "", PlaceholderText = "CÓDIGO", ClearTextOnFocus = false, Font = Theme.Title,
+		TextScaled = true, TextColor3 = Theme.White, PlaceholderColor3 = Theme.Muted, BackgroundColor3 = Theme.PanelSoft,
+		Size = UDim2.new(0.8, 0, 0, 60), Position = UDim2.new(0.1, 0, 0, 80) }, body)
+	corner(box, 14)
+	stroke(box, rgb(80, 200, 255), 3)
+	padding(box, 10)
+	local redeem = colorButton("🎟️ Canjear", rgb(80, 200, 255), rgb(120, 90, 255),
+		{ Size = UDim2.fromOffset(240, 56), Position = UDim2.new(0.5, -120, 0, 166) }, body)
+	local busy = false
+	redeem.Activated:Connect(function()
+		if busy or box.Text == "" then
+			return
+		end
+		busy = true
+		local result = Remotes:WaitForChild("RedeemCode"):InvokeServer(box.Text)
+		if result and result.ok then
+			box.Text = ""
+			Efectos.Sound("Record", 1.1, 0.7)
+			Efectos.Confetti(40)
+			showToast("🎉 " .. result.msg, Theme.Green)
+			if result.egg and result.egg.ok then
+				openWindow(nil)
+				AbrirHuevo.Play(result.egg)
+			end
+		else
+			showToast("⚠️ " .. (result and result.msg or "No se pudo canjear"), Theme.Red)
+		end
+		busy = false
+	end)
+end
 
 -- Reloj y tiempo (los calcula el script Ambiente)
 local WEATHER_NAME = { Despejado = "Despejado", Nublado = "Nublado", Lluvia = "Lluvia", Tormenta = "Tormenta",
@@ -1396,6 +1570,9 @@ local function render()
 	end
 
 	infoChip.Text = string.format("📏 ~%s m    🍀 x%.2f    💥 x%.2f", A(state.Height), state.Luck, state.BreakFactor)
+	if (state.FriendBoost or 0) > 0 then
+		infoChip.Text ..= string.format("    👥 +%d%%", math.floor(state.FriendBoost * 100 + 0.5)) -- jugando con amigos (v0.7)
+	end
 	currentCooldown = state.Cooldown
 
 	local unlocked = {}
@@ -1414,7 +1591,8 @@ local function render()
 		end
 	end
 	menuDots.Biomas.Visible = canMove
-	menuDots["Más"].Visible = menuDots.Rebirth.Visible
+	menuDots.Diario.Visible = state.DailyReady == true
+	menuDots["Más"].Visible = menuDots.Rebirth.Visible or menuDots.Diario.Visible
 
 	renderPets()
 	if evoPanel.Visible then
@@ -1424,6 +1602,7 @@ local function render()
 	renderShop()
 	renderRebirth()
 	renderAuto()
+	renderDaily()
 end
 
 -- El servidor solo manda la lista de mascotas cuando cambia; si no viene, conservamos la que ya tenemos.
@@ -1456,8 +1635,11 @@ local function applySnapshot(snap)
 		settingsLoaded = true
 		settings.cinematic = snap.Settings.cinematic or settings.cinematic
 		settings.lowFx = snap.Settings.lowFx == true
+		settings.music = snap.Settings.music ~= false
+		settings.sfx = snap.Settings.sfx ~= false
 		paintCine()
 		paintFx()
+		windows.Ajustes.repaintSound()
 	end
 	render()
 end
@@ -1689,9 +1871,9 @@ local function trainingContext()
 	end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if root then
-		local stat, zoneName = Formulas.ZoneAt(root.Position)
+		local stat, zoneName, zoneMult = Formulas.ZoneAt(root.Position)
 		if stat then
-			return stat, 1, nil, zoneName
+			return stat, zoneMult or 1, nil, zoneName -- en las islas la zona multiplica (v0.7)
 		end
 	end
 	return nil, 0, nil
@@ -1881,8 +2063,9 @@ task.spawn(function()
 			if model then
 				msg = string.format("%s %s · x%s por clic", st.icon, tostring(model:GetAttribute("Label")), tostring(bonus))
 			else
-				msg = string.format("%s %s · clic = +%s %s", st.icon, zoneName or Config.Zones[stat].name,
-					fmtGain(Config.Training.ClickGain * ((state and state.TrainMult) or 1)), stat)
+				msg = string.format("%s %s · clic = +%s %s%s", st.icon, zoneName or Config.Zones[stat].name,
+					fmtGain(Config.Training.ClickGain * ((state and state.TrainMult) or 1) * bonus), stat,
+					bonus > 1 and ("  (zona x" .. tostring(bonus) .. ")") or "")
 			end
 		end
 		zoneToast.Visible = msg ~= nil and not leaveBtn.Visible

@@ -43,5 +43,5 @@ Las tres zonas están juntas en la **Zona de Entrenamiento**, a la derecha del m
 
 ## Pendiente
 - [ ] Decidir si los rebirths y las mascotas siguen multiplicando el clic o si el clic es siempre +1 fijo.
-- [ ] Con la v0.2 había multiplicadores ×15 y ×80 para las fases tardías. Sin ellos el ritmo de Tundra en adelante depende solo de mascotas y rebirths (revisar [[08 Balance y ritmo]]).
+- [x] v0.7: las zonas de cada isla multiplican el clic (`Config.Mundos[x].trainMult`): Desierto ×3, Tundra ×15, Volcán ×80, Cosmos ×400. Recupera la idea de la v0.2 para que el ritmo no se haga eterno desde la Tundra.
 - [ ] Animaciones propias para cada aparato (ahora se reutilizan las de Roblox: correr, trepar, sentarse).

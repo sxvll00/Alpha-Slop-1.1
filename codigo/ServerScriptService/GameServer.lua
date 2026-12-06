@@ -13,6 +13,7 @@ local Formulas = require(ReplicatedStorage:WaitForChild("Formulas"))
 local DataManager = require(script.Parent:WaitForChild("DataManager"))
 
 local rng = Random.new()
+local dailyReady, nextDailyIndex -- premio diario (se definen más abajo)
 
 -- ===================== REMOTES =====================
 local remotes = Instance.new("Folder")
@@ -172,6 +173,12 @@ SaveSettingsEvent.OnServerEvent:Connect(function(player, newSettings)
 	end
 	if typeof(newSettings.lowFx) == "boolean" then
 		data.Settings.lowFx = newSettings.lowFx
+	end
+	if typeof(newSettings.music) == "boolean" then
+		data.Settings.music = newSettings.music
+	end
+	if typeof(newSettings.sfx) == "boolean" then
+		data.Settings.sfx = newSettings.sfx
 	end
 end)
 
@@ -369,10 +376,71 @@ local function trainingBonus(player, statName)
 			return Config.Training.EquipmentMult
 		end
 	end
-	if Formulas.ZoneAt(root.Position) == statName then
-		return 1
+	local zoneStat, _, zoneMult = Formulas.ZoneAt(root.Position)
+	if zoneStat == statName then
+		return zoneMult or 1 -- en las islas cada zona multiplica (Config.Mundos[x].trainMult)
 	end
 	return 0
+end
+
+-- ===================== AMIGOS EN EL SERVIDOR (v0.7) =====================
+-- +Config.FriendBoost.PerFriend al entrenamiento por cada amigo conectado (hasta Max). Se publica en el
+-- atributo "AmigosBoost" del jugador (0.2 = +20 %) para que la interfaz lo enseñe.
+local friendCache = {} -- [player] = { [otherUserId] = bool }
+local function isFriend(a, b)
+	friendCache[a] = friendCache[a] or {}
+	local cached = friendCache[a][b.UserId]
+	if cached == nil then
+		local ok, res = pcall(a.IsFriendsWith, a, b.UserId)
+		cached = ok and res == true
+		friendCache[a][b.UserId] = cached
+	end
+	return cached
+end
+local function refreshFriendBoosts()
+	local all = Players:GetPlayers()
+	for _, p in ipairs(all) do
+		local n = 0
+		for _, other in ipairs(all) do
+			if other ~= p and isFriend(p, other) then
+				n += 1
+			end
+		end
+		local boost = math.min(n * Config.FriendBoost.PerFriend, Config.FriendBoost.Max)
+		if p:GetAttribute("AmigosBoost") ~= boost then
+			p:SetAttribute("AmigosBoost", boost)
+		end
+	end
+end
+Players.PlayerAdded:Connect(function()
+	task.spawn(refreshFriendBoosts)
+end)
+Players.PlayerRemoving:Connect(function(player)
+	friendCache[player] = nil
+	task.defer(refreshFriendBoosts)
+end)
+
+local function friendMult(player)
+	return 1 + (player:GetAttribute("AmigosBoost") or 0)
+end
+
+-- ===================== PREMIO DIARIO: ayudas (v0.7) =====================
+local function today()
+	return math.floor(os.time() / 86400) -- días desde 1970 (UTC)
+end
+dailyReady = function(data)
+	return data.Daily.day < today()
+end
+-- Qué día de la racha (1..7) toca reclamar ahora
+nextDailyIndex = function(data)
+	local streak = data.Daily.streak or 0
+	if data.Daily.day < today() - 1 then
+		streak = 0 -- se saltó un día: vuelve a empezar
+	end
+	if data.Daily.day >= today() then
+		streak -= 1 -- ya reclamado hoy: enseñamos el de hoy
+	end
+	return (math.max(streak, 0) % #Config.DailyRewards) + 1
 end
 
 -- ===================== SNAPSHOT =====================
@@ -411,11 +479,18 @@ local function snapshot(player, full)
 		BreakFactor = breakFactor,
 		Luck = Formulas.Luck(score, biome.reqAltura) * throwable.luck,
 		Cooldown = Formulas.ThrowCooldown(data.Agilidad),
-		TrainMult = Formulas.TrainMultiplier(data.Rebirths, equippedMults(data)),
+		TrainMult = Formulas.TrainMultiplier(data.Rebirths, equippedMults(data)) * friendMult(player), -- con amigos (v0.7)
 		RebirthCost = Formulas.RebirthCost(data.Rebirths),
 		Unlocked = unlockedBiomes(data),
 		Settings = data.Settings,
 		EquippedXP = equippedXP(data), -- nivel y XP de las equipadas (cambia en cada clic, por eso va aparte)
+		-- v0.7
+		TotalThrows = data.TotalThrows,
+		TutorialDone = data.TutorialDone,
+		DailyReady = dailyReady(data),
+		DailyStreak = data.Daily.streak,
+		DailyNext = nextDailyIndex(data),
+		FriendBoost = player:GetAttribute("AmigosBoost") or 0,
 	}
 	local version = petsVersion[player] or 0
 	if full or sentPetsVersion[player] ~= version then
@@ -523,6 +598,9 @@ local function onPlayerAdded(player)
 	ls.Parent = player
 
 	PetFarms.Assign(player) -- su parcela en las granjas (si queda alguna libre)
+	player:GetAttributeChangedSignal("AmigosBoost"):Connect(function()
+		markDirty(player) -- un amigo ha entrado o salido: la interfaz enseña el multiplicador nuevo
+	end)
 	push(player)
 end
 
@@ -564,7 +642,7 @@ local function train(player, statName)
 		return 0 -- fuera de la zona no se farmea nada
 	end
 	local mult = Formulas.TrainMultiplier(data.Rebirths, equippedMults(data))
-	local gain = Config.Training.ClickGain * Config.Stats[statName].base * mult * bonus
+	local gain = Config.Training.ClickGain * Config.Stats[statName].base * mult * bonus * friendMult(player)
 	data[statName] += gain
 	-- Las mascotas equipadas ganan XP con cada clic que cuenta. Solo si alguna sube de nivel se reenvía la lista.
 	local ups = giveEquippedXP(data, Config.Evolution.XPPerTrain)
@@ -733,6 +811,7 @@ end
 -- Compra y abre un huevo (Config.Eggs). La mascota se elige por peso; la suerte no cuenta.
 -- Devuelve { ok, egg, pet, chance, fusion, added, sold, replaced } o { ok = false, msg }.
 local OpenEggFunc = makeRemote("RemoteFunction", "OpenEgg")
+local giveEgg -- se define justo debajo
 local lastEggOpen = {} -- [player] = os.clock() de la última apertura
 
 OpenEggFunc.OnServerInvoke = function(player, eggId)
@@ -752,6 +831,11 @@ OpenEggFunc.OnServerInvoke = function(player, eggId)
 	end
 	lastEggOpen[player] = os.clock()
 	data.Coins -= egg.cost
+	return giveEgg(player, data, egg)
+end
+
+-- Abre un huevo gratis o ya pagado (tienda, premio diario, códigos). Devuelve el resultado para el cliente.
+giveEgg = function(player, data, egg)
 	local pet, chance = Formulas.RollEgg(egg, rng)
 	local added, sold, replaced = addPet(data, pet.name)
 	if sold then
@@ -779,6 +863,98 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	lastEggOpen[player] = nil
+end)
+
+-- ===================== PREMIO DIARIO (v0.7) =====================
+-- ClaimDaily() -> { ok, day, coins, egg = resultado del huevo o nil } o { ok = false, msg }
+local ClaimDailyFunc = makeRemote("RemoteFunction", "ClaimDaily")
+local claimBusy = {}
+ClaimDailyFunc.OnServerInvoke = function(player)
+	local data = DataManager.Get(player)
+	if not data then
+		return { ok = false, msg = "Sin datos" }
+	end
+	if claimBusy[player] or not dailyReady(data) then
+		return { ok = false, msg = "Ya has recogido el premio de hoy. ¡Vuelve mañana!" }
+	end
+	claimBusy[player] = true
+	local index = nextDailyIndex(data)
+	local reward = Config.DailyRewards[index]
+	-- Monedas: fijas + lo que darían N lanzamientos con tu poder actual
+	local throwable = Config.Throwables[data.ThrowableLevel]
+	local height = Formulas.Height(data.Fuerza, data.Agilidad) * throwable.height
+	local perThrow = Formulas.Coins(Formulas.ThrowScore(height, Formulas.BreakFactor(data.Dureza)))
+	local coins = (reward.coins or 0) + (reward.throws or 0) * perThrow
+	data.Coins += coins
+	data.Daily.day = today()
+	data.Daily.streak = index
+	local eggResult = nil
+	if reward.egg and Config.Eggs[reward.egg] then
+		eggResult = giveEgg(player, data, Config.Eggs[reward.egg])
+	end
+	push(player)
+	claimBusy[player] = nil
+	return { ok = true, day = index, coins = coins, egg = eggResult }
+end
+
+-- ===================== TUTORIAL (v0.7) =====================
+-- FinishTutorial() marca la guía como hecha. Da el premio solo si de verdad ha lanzado alguna vez.
+local FinishTutorialFunc = makeRemote("RemoteFunction", "FinishTutorial")
+FinishTutorialFunc.OnServerInvoke = function(player)
+	local data = DataManager.Get(player)
+	if not data or data.TutorialDone then
+		return { ok = false }
+	end
+	data.TutorialDone = true
+	local coins = 0
+	if data.TotalThrows > 0 then
+		coins = Config.Tutorial.RewardCoins
+		data.Coins += coins
+	end
+	push(player)
+	return { ok = true, coins = coins }
+end
+
+-- ===================== CÓDIGOS (v0.7) =====================
+-- RedeemCode(texto) -> { ok, msg, egg = resultado del huevo o nil }. El texto no se enseña a nadie más
+-- (solo se compara con Config.Codigos), así que no hace falta pasarlo por el filtro de chat.
+local RedeemCodeFunc = makeRemote("RemoteFunction", "RedeemCode")
+local lastCode = {}
+RedeemCodeFunc.OnServerInvoke = function(player, code)
+	local data = DataManager.Get(player)
+	if not data or typeof(code) ~= "string" or #code > 40 then
+		return { ok = false, msg = "Código no válido" }
+	end
+	if os.clock() - (lastCode[player] or 0) < 2 then
+		return { ok = false, msg = "Espera un momento" }
+	end
+	lastCode[player] = os.clock()
+	code = string.upper((string.gsub(code, "%s", "")))
+	local def = Config.Codigos[code]
+	if not def or (def.expires and os.time() > def.expires) then
+		return { ok = false, msg = "Ese código no existe o ha caducado" }
+	end
+	if data.CodesUsed[code] then
+		return { ok = false, msg = "Ya has usado este código" }
+	end
+	data.CodesUsed[code] = true
+	local parts = {}
+	if def.coins then
+		data.Coins += def.coins
+		table.insert(parts, "+" .. Formulas.Abbrev(def.coins) .. " monedas")
+	end
+	local eggResult = nil
+	if def.egg and Config.Eggs[def.egg] then
+		eggResult = giveEgg(player, data, Config.Eggs[def.egg])
+		table.insert(parts, Config.Eggs[def.egg].label .. " gratis")
+	end
+	push(player)
+	return { ok = true, msg = "¡Código canjeado! " .. table.concat(parts, " y "), egg = eggResult }
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	claimBusy[player] = nil
+	lastCode[player] = nil
 end)
 
 -- ===================== REBIRTH =====================
@@ -987,6 +1163,9 @@ SetAutoFunc.OnServerInvoke = function(player, kind, value)
 end
 
 local lastAutoTrain = {}
+Players.PlayerRemoving:Connect(function(player)
+	lastAutoTrain[player] = nil
+end)
 task.spawn(function()
 	while true do
 		task.wait(0.1)

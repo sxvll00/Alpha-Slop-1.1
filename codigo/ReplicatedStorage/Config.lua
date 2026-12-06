@@ -228,12 +228,15 @@ Config.Ambiente = {
 -- Cada isla tiene la misma distribución por zonas que la granja (Config.Map): mercado arriba a la izquierda,
 -- lobby en el centro, entrenamiento a la derecha (fuerza / dureza al fondo / agilidad) y explanada abajo.
 -- radius: media anchura de la parte llana en X (150; en Z mide 120).
+-- trainMult (v0.7): multiplicador de cada clic en las zonas de entrenamiento de la isla. Sin él, desde la Tundra
+--      el ritmo dependía solo de mascotas y rebirths y se hacía eterno (ver vault 08 Balance y ritmo).
 -- amb: luz y niebla de la isla (las aplica el script Ambiente al acercarse). clock = hora fija (nil = la del servidor).
 --      clouds = false quita las nubes; gravity = gravedad mientras estás en la isla (196,2 es la normal).
 Config.FarmSpawn = Vector3.new(2.5, 4, -50) -- centro de la plaza del lobby (= Config.Map.Spawn)
 Config.HubPortal = Vector3.new(34, 0, -46) -- Portal de Mundos en el lobby, a la derecha del spawn (abre el menú de biomas)
 Config.Mundos = {
 	Desierto = {
+		trainMult = 3, -- cada clic en las zonas de esta isla vale ×3
 		origin = Vector3.new(-2000, 0, 0), radius = 150, color = Color3.fromRGB(255, 190, 70),
 		zones = {
 			Fuerza = { name = "Canteras del Faraón", offset = Vector3.new(107, 0, -80), size = 46 },
@@ -244,6 +247,7 @@ Config.Mundos = {
 			tint = Color3.fromRGB(255, 240, 215), sat = 0.12, clock = 13.5 },
 	},
 	Tundra = {
+		trainMult = 15, -- cada clic en las zonas de esta isla vale ×15
 		origin = Vector3.new(-3000, 0, 0), radius = 150, color = Color3.fromRGB(140, 220, 255),
 		zones = {
 			Fuerza = { name = "Bloques de Hielo", offset = Vector3.new(107, 0, -80), size = 46 },
@@ -254,6 +258,7 @@ Config.Mundos = {
 			tint = Color3.fromRGB(225, 240, 255), sat = -0.05, clock = 10 },
 	},
 	Volcan = {
+		trainMult = 80, -- cada clic en las zonas de esta isla vale ×80
 		origin = Vector3.new(-4000, 0, 0), radius = 150, color = Color3.fromRGB(255, 110, 40),
 		zones = {
 			Fuerza = { name = "Forja de Magma", offset = Vector3.new(107, 0, -80), size = 46 },
@@ -264,6 +269,7 @@ Config.Mundos = {
 			tint = Color3.fromRGB(255, 215, 195), sat = 0.15, clock = 18.6 },
 	},
 	Cosmos = {
+		trainMult = 400, -- cada clic en las zonas de esta isla vale ×400
 		origin = Vector3.new(-5000, 0, 0), radius = 150, color = Color3.fromRGB(170, 110, 255),
 		zones = {
 			Fuerza = { name = "Gravedad x10", offset = Vector3.new(107, 0, -80), size = 46 },
@@ -403,5 +409,66 @@ Config.GamePasses = {
 	AutoThrow = 0,
 }
 Config.AutoTrainInterval = 0.5 -- el auto entrena más lento que clicar a mano
+
+-- ===================== MÚSICA AMBIENTAL (v0.7) =====================
+-- Una pista por zona de la granja y por isla. El script Musica (StarterPlayerScripts) mira dónde estás y
+-- cambia de pista con un fundido suave. Para cambiar una canción, sustituye el número del id.
+-- Los ids de abajo son de la biblioteca de música con licencia que Roblox subió al Creator Store (pública y
+-- gratis para cualquier juego). Si alguna no suena en tu juego, busca otra en Studio: Toolbox > Audio >
+-- Music y pega aquí su número. id = 0 deja esa zona en silencio.
+-- vol: volumen de esa pista (0-1) antes del volumen general.
+Config.Musica = {
+	Volume = 0.35,        -- volumen general de la música
+	FadeTime = 2.5,       -- segundos del fundido entre pistas
+	NightVolume = 0.75,   -- de noche la música de la granja baja un poco (× esto)
+	CinematicDuck = 0.25, -- durante la cinemática de lanzamiento la música baja a este nivel (× volumen)
+	Tracks = {
+		-- Granja (Config.Map.Areas)
+		Lobby         = { id = 1840777062, vol = 0.9 },  -- "Wonderment" (Dave Hewson): alegre, de bienvenida
+		Mercado       = { id = 1840794448, vol = 0.8 },  -- "Hip Sway" (Paul Clarvis): animada, de tienda
+		Entrenamiento = { id = 1840891751, vol = 0.9 },  -- "Rise Above" (Andy Clark): energía para entrenar
+		Granjas       = { id = 1836658876, vol = 0.8 },  -- "Floating On Air" (Patrick Wilson): tranquila
+		Noche         = { id = 1840892201, vol = 0.8 },  -- "Unwind Your Mind" (Andy Clark): la granja de noche
+		-- Islas de los biomas (Config.Mundos)
+		Desierto      = { id = 1836549181, vol = 0.9 },  -- "Beyond The Ganges" (Terry Oldfield): aire oriental
+		Tundra        = { id = 1843471292, vol = 0.9 },  -- "Winter Longing" (Nick Hinton): fría y suave
+		Volcan        = { id = 1840418714, vol = 0.8 },  -- "Dark Ambition" (Nick Bardoni): tensión, fuego
+		Cosmos        = { id = 1836707689, vol = 0.9 },  -- "Star Birth" (Mark Cousins): espacial
+	},
+}
+
+-- ===================== PREMIO DIARIO (v0.7) =====================
+-- Un premio al día (se reinicia a las 00:00 UTC). Si entras días seguidos la racha sube; si te saltas un día,
+-- vuelve al día 1. Tras el día 7 empieza otra vez.
+-- coins: monedas fijas · throws: además, lo que ganarías en N lanzamientos con tu poder actual (así el premio
+-- sirve igual al principio que al final del juego) · egg: abre gratis ese huevo de Config.Eggs.
+Config.DailyRewards = {
+	{ coins = 100,  throws = 10 },
+	{ coins = 200,  throws = 15 },
+	{ coins = 350,  throws = 20 },
+	{ coins = 500,  throws = 30 },
+	{ coins = 750,  throws = 40 },
+	{ coins = 1000, throws = 60 },
+	{ coins = 2000, throws = 100, egg = "Quimera" }, -- día 7: ¡Huevo Quimera gratis!
+}
+
+-- ===================== TUTORIAL (v0.7) =====================
+-- Guía de 4 pasos para quien entra por primera vez (ir a entrenar, entrenar, lanzar y equipar).
+-- Al acabarla se dan estas monedas (lo justo para comprar la Caja enseguida).
+Config.Tutorial = { RewardCoins = 500, TrainGoal = 15 }
+
+-- ===================== CÓDIGOS (v0.7) =====================
+-- Códigos que puedes anunciar en el grupo o en la descripción del juego. Cada jugador puede usar cada uno
+-- una vez. Se escriben en mayúsculas aquí (el jugador puede escribirlos como quiera).
+-- coins: monedas · egg: huevo gratis · expires: os.time() en que caduca (nil = nunca)
+Config.Codigos = {
+	LANZAMIENTO = { coins = 1000 },
+	SLOP        = { coins = 500 },
+	QUIMERA     = { egg = "Quimera" },
+}
+
+-- ===================== AMIGOS (v0.7) =====================
+-- Jugar con amigos da un extra al entrenamiento: +PerFriend por cada amigo en el servidor, hasta Max.
+Config.FriendBoost = { PerFriend = 0.1, Max = 0.3 }
 
 return Config
