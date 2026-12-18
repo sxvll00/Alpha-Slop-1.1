@@ -2,6 +2,35 @@
 
 Cada actualización del juego aparece aquí, la más reciente arriba.
 
+## v0.8 (Slop ALPHA 1.2) · 18 de diciembre de 2026
+
+Rediseño completo del pasillo de la carrera: ahora es un dojo japonés con energía maldita, con modelos propios hechos en Blender.
+
+**Novedades**
+- ⛩️ **Entrada**: gran puerta de madera con tejado, dos columnas, cuerda sagrada, faroles cálidos y el emblema de SLOP.
+- 🥋 **Preparación**: carteles de «PREPÁRATE», soporte de armas, postes de golpeo y sellos en el suelo.
+- 🏯 **Pasillo principal**: paredes de madera y papel, columnas talladas, pergaminos, talismanes y techo con claraboya. El público y las gradas siguen ahí.
+- 🌀 **Transición**: arcos de energía que se iluminan hacia la pista y el cartel «A CORRER».
+- ✨ **Ambiente**: faroles y talismanes que se mecen, sellos que giran y laten, motas de energía, humo bajo y pequeñas descargas violetas. En móvil hay la mitad de partículas.
+
+**Arreglos**
+- La puerta nueva del lobby tapaba la cámara al montar y en la cuenta atrás. Ahora se vuelve casi transparente en ese momento, solo en tu pantalla.
+
+**Cambios que se notan al jugar**
+- El decorado de bloques del primer tramo ya no está y las gradas acaban un poco antes, para dejar sitio a la transición.
+
+**Archivos tocados**
+- Nuevos: `ServerScriptService/PasilloDojo` (con `Distribucion`), `StarterPlayerScripts/PasilloDojoFX`, `ServerStorage/PasilloKit`.
+- Cambiado: `GameServer` (solo una llamada nueva).
+- Código, modelos y scripts de Blender: `slop-alpha-1.2/pasillo-v0.8/`.
+
+![Entrada](capturas/v0.8/1-entrada.jpg)
+![Preparación](capturas/v0.8/2-preparacion.jpg)
+![Pasillo principal](capturas/v0.8/3-pasillo-de-dia.jpg)
+![Transición](capturas/v0.8/4-transicion.jpg)
+![En carrera](capturas/v0.8/5-en-carrera.jpg)
+![Transición de noche](capturas/v0.8/6-transicion-de-noche.jpg)
+
 ## v0.7 (Slop ALPHA 1.1) · 6 de diciembre de 2026
 
 Pulido para el lanzamiento público. El juego ahora suena, enseña a jugar a quien entra por primera vez y da motivos para volver cada día.
