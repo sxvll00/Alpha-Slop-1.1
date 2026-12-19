@@ -2,6 +2,20 @@
 
 Cada actualización del juego aparece aquí, la más reciente arriba.
 
+## ALPHA 1.3.1 · 19 de diciembre de 2026
+
+Interfaz sin cosas encima de otras al abrir huevos y al entrar al juego.
+
+**Interfaz**
+- 🥚 **Apertura de huevos limpia**: el menú del costado (Tienda, Mascotas, Estilo, Mejoras y Stats) se esconde mientras se abre un huevo y vuelve al terminar. También se esconden las ventanas de premios y códigos y el panel de bailes.
+- 🎁 **El premio diario de monedas ya no se abre solo al entrar.** Se recoge en Tienda > Regalo diario, y el punto rojo avisa cuando está disponible.
+
+**Archivos tocados**
+- Modificados: `StarterPlayerScripts/TiendaCliente`, `StarterPlayerScripts/ExtrasCliente` (en `codigo/`).
+
+![Entrada sin la ventana del premio](capturas/1.3.1/01_entrada_sin_ventana.jpg)
+![Huevo sin el menú del costado](capturas/1.3.1/02_huevo_sin_menu.jpg)
+
 ## ALPHA 1.3 · 19 de diciembre de 2026
 
 Murallas con relieve, biomas que cada jugador elige para su propio mapa y un terreno más amplio.

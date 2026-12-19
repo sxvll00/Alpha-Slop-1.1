@@ -1254,7 +1254,9 @@ openEgg = function(result, color)
 	end
 	hud.Visible = false
 	local hiddenGuis = {}
-	for _, name in ipairs({ "MainUI", "HUDExtra", "BotonJugarGui" }) do -- sin botón JUGAR: no te puedes lanzar mientras se abre
+	-- sin botón JUGAR: no te puedes lanzar mientras se abre. ALPHA 1.3.1: tampoco el menú del costado (MenuSLOP),
+	-- las ventanas de Extras ni los bailes, que quedaban encima del huevo. Al terminar vuelven solos.
+	for _, name in ipairs({ "MainUI", "HUDExtra", "BotonJugarGui", "MenuSLOP", "Extras", "EmotesSLOP" }) do
 		local g = player.PlayerGui:FindFirstChild(name)
 		if g and g:IsA("ScreenGui") and g.Enabled then
 			g.Enabled = false

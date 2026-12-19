@@ -520,7 +520,6 @@ end
 alCambiarVentana = function()
 	refreshTutorial()
 end
-local autoOpened = false
 local function apply(s)
 	if not s then
 		return
@@ -533,15 +532,8 @@ local function apply(s)
 	end
 	renderDaily()
 	refreshTutorial()
-	-- La primera vez que hay premio en esta sesión se abre solo (pero no encima de la guía)
-	if s.DailyReady and s.Tutorial and not autoOpened then
-		autoOpened = true
-		task.delay(3, function()
-			if openName == nil and not Lighting:GetAttribute("Cinematica") then
-				open("Diario")
-			end
-		end)
-	end
+	-- ALPHA 1.3.1: el premio diario ya no se abre solo al entrar (tapaba la pantalla). Si está sin recoger, lo avisa
+	-- el punto rojo del menú del costado: Tienda > Regalo diario.
 end
 R.EstadoCambia.OnClientEvent:Connect(apply)
 
