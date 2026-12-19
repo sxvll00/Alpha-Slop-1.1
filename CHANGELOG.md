@@ -2,6 +2,49 @@
 
 Cada actualización del juego aparece aquí, la más reciente arriba.
 
+## ALPHA 1.3 · 19 de diciembre de 2026
+
+Murallas con relieve, biomas que cada jugador elige para su propio mapa y un terreno más amplio.
+
+**Mapa**
+- 🧱 **Murallas con relieve en tres capas** (fondo, sillares y pilastras con cornisas, arcos y torres de esquina). Conservan forma, colores, nieve, pinos y torres. Son adornos sin colisión.
+- 🏁 **Pasillo de la carrera con el mismo relieve** en las zonas 2 a 23. El ancho de paso no cambia.
+- 🗺️ **Terreno más grande**: de 300 x 360 a 380 x 400 studs. Las parcelas miden lo mismo y quedan más separadas; el paseo entre las dos filas es más ancho.
+- ⛲ **Fuente de la entrada eliminada**: paso libre de la plaza al lanzador.
+- Las colinas ya no asoman dentro del recinto.
+
+**Carrera**
+- Fuera el arco de META, el cartel del final, la barra de progreso con bandera y los metros máximos del panel de Fuerza. El límite interno, la puntuación y los premios no cambian.
+
+**Interfaz**
+- 📢 **Anuncios de eventos con prioridad y cola**: esperan durante la carrera y con tiendas, menús o ventanas abiertas; salen de uno en uno y los caducados se descartan. Son más pequeños y casi no sacuden la pantalla.
+- 🪧 **Una sola tarjeta por interacción**: desaparece el recuadro gris de Roblox. La tarjeta queda por encima de JUGAR y se esconde si hay una ventana abierta.
+- El aviso de zona ya no queda detrás de JUGAR y la cuenta atrás del evento ya no tapa los contadores.
+
+**Biomas visuales por jugador**
+- 🌌 Elegir un bioma en la ventana «Biomas» cambia, solo para ese jugador, muros, suelo, vegetación, adornos, luz y clima. Hay 23 aspectos.
+- El botón «Quitar» devuelve el mapa normal.
+
+**Limitaciones conocidas**
+- La primera zona del pasillo (la academia) no cambia con el bioma.
+- El bioma elegido no se recuerda al volver a entrar.
+
+**Archivos tocados**
+- Nuevos: `ReplicatedStorage/PrioridadUI`, `ReplicatedStorage/BiomasVisuales`, `StarterPlayerScripts/BiomasCliente`, `ServerScriptService/RelieveMuros`.
+- Modificados: `Config`, `GameServer`, `MapBuilder`, `AmbienteMapa`, `Pasillo`, `ZonasLobby`, `Navidad`, `Remodelacion`, `Ambiente`, `CarreraMontura`, `Celebraciones`, `ClientUI`, `EmotesCliente`, `EventosCliente`, `ExtrasCliente`, `FichaMascota`, `HUDExtra`, `MenuSLOP`, `PopupsProximidad`, `RuletaCliente`, `TiendaCliente`.
+- Los 25 scripts están en `codigo/` (por servicio). La copia anterior de `codigo/` queda en `versiones-anteriores/v0.7/codigo/`.
+
+![Muro con relieve en una esquina](capturas/1.3/c01_muro_esquina.jpg)
+![Mapa desde el aire](capturas/1.3/c02_mapa_aereo.jpg)
+![Entrada sin la fuente](capturas/1.3/c03_entrada_sin_fuente.jpg)
+![Pasillo con relieve](capturas/1.3/c04_pasillo_relieve.jpg)
+![Bioma galaxia](capturas/1.3/c05_bioma_galaxia.jpg)
+![Bioma robots](capturas/1.3/c06_bioma_robots.jpg)
+![Bioma volcán en el pasillo](capturas/1.3/c07_bioma_volcan_pasillo.jpg)
+![Bioma dulces](capturas/1.3/c08_bioma_dulces.jpg)
+![Tarjeta de interacción](capturas/1.3/c09_tarjeta_interaccion.jpg)
+![Anuncio de evento](capturas/1.3/c10_anuncio_evento.jpg)
+
 ## v0.8 (Slop ALPHA 1.2) · 18 de diciembre de 2026
 
 Rediseño completo del pasillo de la carrera: ahora es un dojo japonés con energía maldita, con modelos propios hechos en Blender.

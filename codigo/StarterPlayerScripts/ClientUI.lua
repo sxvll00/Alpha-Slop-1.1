@@ -8,8 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local SoundService = game:GetService("SoundService")
-local Lighting = game:GetService("Lighting")
-local RunService = game:GetService("RunService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Formulas = require(ReplicatedStorage:WaitForChild("Formulas"))
@@ -18,54 +17,10 @@ local Cinematic = require(script.Parent:WaitForChild("ThrowCinematic"))
 
 local player = Players.LocalPlayer
 local state = nil
-local Efectos = require(script.Parent:WaitForChild("Efectos"))
 local throwing = false
 local nextThrowAt = 0
 local currentCooldown = 1
 local A = Formulas.Abbrev
-
--- Ajustes del jugador (de momento solo en esta sesión)
-local settings = {
-	cinematic = "Raras", -- "Raras" (Épico o mejor) | "Siempre" | "Nunca"
-	lowFx = false,
-	music = true, -- v0.7: música ambiental (script Musica)
-	sfx = true,   -- v0.7: efectos de sonido (Efectos.Sound)
-}
-local hudHidden = false
-
--- Números animados: el texto "cuenta" hasta el valor nuevo en vez de saltar
-local counters = {} -- [label] = { cur, target, suffix }
-local function setCounter(label, value, suffix)
-	local c = counters[label]
-	if not c then
-		counters[label] = { cur = value, target = value, suffix = suffix or "" }
-		label.Text = Formulas.Abbrev(value) .. (suffix or "")
-		return
-	end
-	c.target = value
-	c.suffix = suffix or ""
-end
-RunService.Heartbeat:Connect(function(dt)
-	for label, c in pairs(counters) do
-		if c.cur ~= c.target then
-			c.cur += (c.target - c.cur) * math.min(1, dt * 12)
-			if math.abs(c.target - c.cur) < 0.5 then
-				c.cur = c.target
-			end
-			label.Text = Formulas.Abbrev(c.cur) .. c.suffix
-		end
-	end
-end)
-
--- "+1.5" / "+12.3K": ganancia por clic legible
-local function rateText(n)
-	if n >= 1000 then
-		return Formulas.Abbrev(n)
-	end
-	local s = string.format("%.1f", n)
-	return (string.gsub(s, "%.0$", ""))
-end
-local HUD_ALPHA = 0.3 -- transparencia de los paneles del HUD (más alto = se ve más el mundo)
 
 -- =====================================================================
 -- TEMA
@@ -96,10 +51,6 @@ local Theme = {
 		Tienda   = { icon = "🛒", a = rgb(255, 200, 50),  b = rgb(255, 130, 40) },
 		Rebirth  = { icon = "🔄", a = rgb(170, 90, 255),  b = rgb(110, 60, 230) },
 		Auto     = { icon = "🤖", a = rgb(60, 220, 160),  b = rgb(30, 160, 120) },
-		Ajustes  = { icon = "⚙️", a = rgb(150, 160, 190), b = rgb(90, 100, 135) },
-		Diario   = { icon = "🎁", a = rgb(255, 120, 120), b = rgb(255, 70, 160) },
-		["Códigos"] = { icon = "🎟️", a = rgb(80, 200, 255), b = rgb(120, 90, 255) },
-		["Más"]  = { icon = "➕", a = rgb(120, 130, 175), b = rgb(70, 80, 125) },
 	},
 	Throw = { a = rgb(255, 120, 40), b = rgb(255, 60, 130) },
 }
@@ -151,9 +102,22 @@ local function text(props, parent)
 end
 
 -- Icono: emoji de texto, o imagen si es "rbxassetid://...".
+local okIconos, Iconos = pcall(function()
+	return require(ReplicatedStorage:WaitForChild("SlopUI", 15):WaitForChild("Iconos", 5))
+end)
+-- 1.4 Fase F: si hay una imagen subida para este icono (SlopUI.ImagenesNavidad), se usa la imagen
+local okImgs, ImagenesNavidad = pcall(function()
+	return require(ReplicatedStorage:WaitForChild("SlopUI", 15):WaitForChild("ImagenesNavidad", 5))
+end)
 local function icon(value, props, parent)
 	local inst
-	if typeof(value) == "string" and string.find(value, "rbxassetid://", 1, true) then
+	local img = okImgs and type(ImagenesNavidad) == "table" and ImagenesNavidad[value]
+	if type(img) == "string" and string.find(img, "rbxassetid://", 1, true) then
+		value = img
+	end
+	if okIconos and Iconos and Iconos.Has(value) then
+		inst = Iconos.Draw(value, parent)
+	elseif typeof(value) == "string" and string.find(value, "rbxassetid://", 1, true) then
 		inst = make("ImageLabel", { BackgroundTransparency = 1, Image = value, ScaleType = Enum.ScaleType.Fit }, parent)
 	else
 		inst = text({ Text = value or "❔", TextStrokeTransparency = 1 }, parent)
@@ -161,10 +125,16 @@ local function icon(value, props, parent)
 	for k, v in pairs(props) do
 		inst[k] = v
 	end
+	if inst:GetAttribute("SlopIcono") then
+		Iconos.FixZ(inst)
+	end
 	return inst
 end
 
 local function setIcon(inst, value)
+	if inst:GetAttribute("SlopIcono") then
+		return
+	end
 	if inst:IsA("ImageLabel") then
 		inst.Image = value
 	else
@@ -172,21 +142,7 @@ local function setIcon(inst, value)
 	end
 end
 
--- Miniatura 3D de la mascota en su fase (Mascotas3D.Modelos); si no hay modelo, el emoji.
-local PetVisuals = require(ReplicatedStorage:WaitForChild("Mascotas3D"):WaitForChild("PetVisuals"))
-local Modelos = require(ReplicatedStorage:WaitForChild("Mascotas3D"):WaitForChild("Modelos"))
-local PetModels = ReplicatedStorage:WaitForChild("ModelosMascotas")
-local function petThumb(name, stage, fallback, props, parent)
-	local template = Modelos.Get(name, stage or 1)
-	if not template then
-		return icon(fallback, props, parent)
-	end
-	local vf = PetVisuals.Viewport(template, props, false)
-	vf.Parent = parent
-	return vf
-end
-
-local clickSound = make("Sound", { SoundId = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.25 }, SoundService)
+local clickSound = make("Sound", { SoundId = "rbxassetid://123054803148026", Volume = 0.4 }, SoundService) -- Remaster F8: clic propio
 
 -- Botón con "rebote": crece al pasar el ratón y se aplasta al pulsar.
 local function bouncy(button)
@@ -212,9 +168,10 @@ local function colorButton(label, a, b, props, parent)
 		btn[k] = v
 	end
 	corner(btn, 12)
-	stroke(btn, Theme.Outline, 3)
+	stroke(btn, Theme.Outline, 4)
 	local grad = gradient(btn, a, b, 90)
 	local lbl = text({ Text = label, Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4), ZIndex = btn.ZIndex }, btn)
+	make("UIStroke", { Color = Theme.Outline, Thickness = 2, LineJoinMode = Enum.LineJoinMode.Round }, lbl)
 	bouncy(btn)
 	return btn, lbl, grad
 end
@@ -253,239 +210,428 @@ local function updateScale()
 		return
 	end
 	local size = camera.ViewportSize
-	-- En móvil, un poco más grande que la regla general para que los botones se puedan tocar bien (v0.7)
-	local minScale = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled) and 0.62 or 0.55
-	local s = math.clamp(math.min(size.X / 1280, size.Y / 720), minScale, 1.25)
+	local s = math.clamp(math.min(size.X / 1280, size.Y / 720), 0.55, 1.25)
 	for _, sc in ipairs(scalers) do
 		sc.Scale = s
 	end
 end
 
 -- =====================================================================
--- ARRIBA: monedas y rebirths a la izquierda, objetivo en el centro, reloj a la derecha.
--- (El récord va dentro de la barra de objetivo: menos cajas, misma información.)
+-- BARRA SUPERIOR: monedas, récord, rebirths y mascotas (apartado 15: el prompt pide el indicador de mascotas en el HUD)
 -- =====================================================================
 local topBar = scaled(make("Frame", {
-	Position = UDim2.new(0, 10, 0, 6), Size = UDim2.fromOffset(300, 46), BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 8),
+	Size = UDim2.fromOffset(630, 46), BackgroundTransparency = 1,
 }, gui))
 make("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder,
+	FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	Padding = UDim.new(0, 10),
 }, topBar)
 
-local function pill(iconText, color, width, parent, order)
-	local f = make("Frame", { Size = UDim2.fromOffset(width, 44), BackgroundColor3 = Theme.White, LayoutOrder = order or 0 }, parent)
-	corner(f, 22)
-	stroke(f, color, 3)
-	make("UIGradient", { Color = ColorSequence.new(color:Lerp(Theme.Panel, 0.72), Theme.Panel),
-		Transparency = NumberSequence.new(0.08, HUD_ALPHA), Rotation = 0 }, f)
-	local circle = make("Frame", { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = color }, f)
-	corner(circle, 19)
-	stroke(circle, Theme.Outline, 2)
-	local ic = icon(iconText, { Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1) }, circle)
-	return text({ Text = "0", Size = UDim2.new(1, -54, 0.66, 0), Position = UDim2.new(0, 46, 0.17, 0),
-		TextXAlignment = Enum.TextXAlignment.Left }, f), ic
+local function pill(iconText, color, numColor)
+	local f = make("Frame", { Size = UDim2.fromOffset(150, 46), BackgroundColor3 = rgb(26, 26, 30), BackgroundTransparency = 0.05 }, topBar)
+	corner(f, 14)
+	stroke(f, rgb(8, 8, 10), 3)
+	icon(iconText, { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(5, 4) }, f)
+	local t = text({ Text = "0", TextColor3 = numColor, Size = UDim2.new(1, -56, 0.78, 0), Position = UDim2.new(0, 50, 0.11, 0),
+		TextXAlignment = Enum.TextXAlignment.Left }, f)
+	make("UIStroke", { Color = numColor:Lerp(rgb(0, 0, 0), 0.78), Thickness = 3, LineJoinMode = Enum.LineJoinMode.Round }, t)
+	return t
 end
-local coinsText = pill("💰", Theme.Gold, 196, topBar, 1)
-local rebirthText = pill("🔄", rgb(170, 100, 255), 92, topBar, 2)
-local clockBar = scaled(make("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 6),
-	Size = UDim2.fromOffset(124, 46), BackgroundTransparency = 1 }, gui))
-local clockText, clockIcon = pill("☀️", rgb(70, 150, 235), 124, clockBar, 1) -- hora del juego + tiempo
+local coinsText = pill("💰", Theme.Gold, rgb(135, 240, 70))
+local recordText = pill("🏆", rgb(80, 200, 255), rgb(255, 215, 70))
+local rebirthText = pill("🔄", rgb(170, 100, 255), rgb(205, 150, 255))
+local petsText = pill("🐾", rgb(255, 150, 60), rgb(255, 180, 120))
 
 -- =====================================================================
--- COLUMNA IZQUIERDA: bioma actual + tarjetas de stats (clic = entrenar)
+-- COLUMNA IZQUIERDA (v3): tarjeta sencilla con el bioma y tus 3 stats. Cada stat dice qué hace en la carrera:
+--   💪 Fuerza = hasta dónde llegas · ⚡ Agilidad = lo rápido que vas · 🛡️ Dureza = los golpes que aguantas
+-- (las máquinas se mejoran en la propia máquina, no aquí)
 -- =====================================================================
 local leftCol = scaled(make("Frame", {
-	AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.47, 0),
-	Size = UDim2.fromOffset(210, 400), BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0),
+	Size = UDim2.fromOffset(236, 238), BackgroundColor3 = Theme.Panel, BackgroundTransparency = 0.12,
 }, gui))
-make("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder }, leftCol)
+leftCol.BackgroundColor3 = rgb(26, 26, 30)
+corner(leftCol, 18)
+stroke(leftCol, rgb(8, 8, 10), 4)
 
-local biomeTag = make("Frame", { Size = UDim2.fromOffset(210, 34), BackgroundColor3 = Theme.Panel,
-	BackgroundTransparency = HUD_ALPHA, LayoutOrder = 0 }, leftCol)
+local biomeTag = make("Frame", { Size = UDim2.new(1, -16, 0, 38), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = rgb(40, 40, 46),
+	BackgroundTransparency = 0.2 }, leftCol)
 corner(biomeTag, 12)
-stroke(biomeTag, rgb(60, 200, 255), 2)
-local biomeIcon = icon("🌿", { Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(6, 4) }, biomeTag)
-local biomeText = text({ Text = "Pradera", Size = UDim2.new(1, -46, 0.68, 0), Position = UDim2.new(0, 38, 0.16, 0),
+local biomeStroke = stroke(biomeTag, rgb(60, 200, 255), 2)
+local biomeBubble = make("Frame", { Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(4, 4), BackgroundColor3 = rgb(60, 200, 255),
+	BackgroundTransparency = 0.5 }, biomeTag)
+corner(biomeBubble, 15)
+local biomeIcon = icon("🌿", { Size = UDim2.fromScale(0.78, 0.78), Position = UDim2.fromScale(0.11, 0.11) }, biomeBubble)
+-- Apartado 15: los rótulos pequeños del panel (BIOMA, FUERZA, DISTANCIA...) medían 10-12 px y en móvil quedaban ilegibles
+text({ Text = "BIOMA", Font = Theme.Body, TextColor3 = Theme.Muted, TextStrokeTransparency = 1, Size = UDim2.fromOffset(70, 13),
+	Position = UDim2.fromOffset(42, 3), TextXAlignment = Enum.TextXAlignment.Left }, biomeTag)
+local biomeText = text({ Text = "Prado", Size = UDim2.new(1, -52, 0, 19), Position = UDim2.fromOffset(42, 15),
 	TextXAlignment = Enum.TextXAlignment.Left }, biomeTag)
 
+local rows = make("Frame", { Size = UDim2.new(1, -16, 1, -62), Position = UDim2.fromOffset(8, 54), BackgroundTransparency = 1 }, leftCol)
+make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, rows)
+
+local showToast -- se define más abajo (AVISOS)
 local statValue = {}
-local statRate = {} -- "+X/clic" en cada tarjeta
 local statStroke = {}
-local statCards = {} -- la de la zona en la que estás se agranda; las otras se quedan finas y semitransparentes
+local statEffect = {} -- texto de lo que te da en la carrera
+local rankPill = {} -- (ya no se usa: el rango se ve y se mejora en la máquina)
+local openUpgrade -- ventana de mejora de máquinas (se abre desde la máquina)
 local tryTrain -- se define más abajo (entrenar = clic en el mundo o en la tarjeta)
+local EFFECT = { Fuerza = "LANZAS", Agilidad = "VELOCIDAD", Dureza = "GOLPES" }
 for i, statName in ipairs({ "Fuerza", "Agilidad", "Dureza" }) do
 	local st = Theme.Stats[statName]
-	local card = make("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(210, 46),
-		BackgroundColor3 = Theme.White, BackgroundTransparency = 0.4, LayoutOrder = i }, leftCol)
-	corner(card, 16)
-	statStroke[statName] = stroke(card, Theme.Outline, 3)
-	gradient(card, st.a, st.b, 0)
+	local card = make("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 0, 54),
+		BackgroundColor3 = rgb(40, 40, 46), BackgroundTransparency = 0, LayoutOrder = i }, rows)
+	corner(card, 14)
+	statStroke[statName] = stroke(card, st.a:Lerp(Theme.Outline, 0.55), 2)
+	local glow = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = st.a, BackgroundTransparency = 0.78, ZIndex = 1 }, card)
+	corner(glow, 14)
+	make("UIGradient", { Transparency = NumberSequence.new(0, 1) }, glow)
+	local tile = make("Frame", { Size = UDim2.fromOffset(42, 42), Position = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, ZIndex = 2 }, card)
+	icon(st.icon, { Size = UDim2.fromScale(1, 1), ZIndex = 3 }, tile)
+	text({ Text = string.upper(statName), Font = Theme.Body, TextColor3 = st.a:Lerp(Theme.White, 0.5), TextStrokeTransparency = 0.5,
+		Size = UDim2.fromOffset(100, 14), Position = UDim2.fromOffset(56, 6), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 }, card)
+	statValue[statName] = text({ Text = "0", Size = UDim2.fromOffset(92, 24), Position = UDim2.fromOffset(56, 22),
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3, TextColor3 = st.a:Lerp(Theme.White, 0.3) }, card)
+	make("UIStroke", { Color = st.a:Lerp(rgb(0, 0, 0), 0.78), Thickness = 3, LineJoinMode = Enum.LineJoinMode.Round }, statValue[statName])
+	-- Lo que te da en la carrera (a la derecha)
+	local eff = make("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(66, 40),
+		BackgroundColor3 = rgb(8, 8, 18), BackgroundTransparency = 0.35, ZIndex = 3 }, card)
+	corner(eff, 10)
+	text({ Text = EFFECT[statName], Font = Theme.Body, TextColor3 = Theme.Muted, TextStrokeTransparency = 1, Size = UDim2.new(1, -4, 0, 12),
+		Position = UDim2.fromOffset(2, 3), ZIndex = 4 }, eff)
+	statEffect[statName] = text({ Text = "-", TextColor3 = st.a:Lerp(Theme.White, 0.35), Size = UDim2.new(1, -6, 0, 20),
+		Position = UDim2.fromOffset(3, 16), ZIndex = 4 }, eff)
 	bouncy(card)
-	local bubble = make("Frame", { Size = UDim2.new(0, 0, 0.76, 0), Position = UDim2.new(0, 7, 0.12, 0),
-		BackgroundColor3 = Theme.White, BackgroundTransparency = 0.75 }, card)
-	make("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height }, bubble)
-	corner(bubble, 22)
-	icon(st.icon, { Size = UDim2.fromScale(0.7, 0.7), Position = UDim2.fromScale(0.15, 0.15) }, bubble)
-	statRate[statName] = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.White, TextTransparency = 0.1, Visible = false,
-		Size = UDim2.new(0, 70, 0.24, 0), Position = UDim2.new(1, -116, 0.12, 0), TextXAlignment = Enum.TextXAlignment.Right }, card)
-	text({ Text = statName, Size = UDim2.new(0, 70, 0.3, 0), Position = UDim2.new(0, 58, 0.1, 0),
-		TextXAlignment = Enum.TextXAlignment.Left }, card)
-	statValue[statName] = text({ Text = "0", Size = UDim2.new(0, 104, 0.48, 0), Position = UDim2.new(0, 58, 0.42, 0),
-		TextXAlignment = Enum.TextXAlignment.Left }, card)
-	local plus = make("Frame", { Size = UDim2.new(0, 0, 0.56, 0), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0),
-		BackgroundColor3 = Theme.White }, card)
-	make("UIAspectRatioConstraint", { AspectRatio = 1, DominantAxis = Enum.DominantAxis.Height }, plus)
-	corner(plus, 16)
-	stroke(plus, Theme.Outline, 2)
-	text({ Text = "+", TextColor3 = st.a, Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.1, 0.1),
-		TextStrokeTransparency = 1 }, plus)
-	statCards[statName] = card
-
 	card.Activated:Connect(function()
 		local ap = card.AbsolutePosition + card.AbsoluteSize / 2
 		tryTrain(statName, Vector2.new(ap.X, ap.Y))
 	end)
 end
 
--- Registro de resultados (debajo de las stats): los lanzamientos normales salen aquí, pequeños y sin tapar
--- el centro de la pantalla. Solo los Legendarios o mejores sacan la tarjeta grande.
-local feed = make("Frame", { Size = UDim2.fromOffset(210, 5 * 29), BackgroundTransparency = 1, LayoutOrder = 10 }, leftCol)
-make("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }, feed)
-local feedCount = 0
-local FEED_MAX = 5
-local function addFeed(msg, color)
-	feedCount += 1
-	local row = make("Frame", { Size = UDim2.fromOffset(210, 26), BackgroundColor3 = Theme.Panel,
-		BackgroundTransparency = 0.35, LayoutOrder = -feedCount }, feed)
-	corner(row, 11)
-	local st = stroke(row, color or Theme.Muted, 2)
-	local label = text({ Text = msg, RichText = true, Font = Theme.Body, Size = UDim2.new(1, -14, 0.78, 0),
-		Position = UDim2.new(0, 7, 0.11, 0), TextXAlignment = Enum.TextXAlignment.Left }, row)
-	-- Quitar los más viejos
-	local rows = {}
-	for _, c in ipairs(feed:GetChildren()) do
-		if c:IsA("Frame") then
-			table.insert(rows, c)
+-- ---------- Ventana: MEJORAR MÁQUINAS (rangos de mineral) ----------
+local upWin = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(460, 330), BackgroundColor3 = Theme.Panel, Visible = false, ZIndex = 40 }, gui))
+corner(upWin, 22)
+require(game:GetService("ReplicatedStorage"):WaitForChild("PrioridadUI")).Vigilar("Mejoras", upWin)
+local upWinStroke = stroke(upWin, Theme.Gold, 3)
+gradient(upWin, Theme.PanelSoft, Theme.Panel, 90)
+local upTitle = text({ Text = "⛏️ MÁQUINAS DE FUERZA", Size = UDim2.new(1, -80, 0, 34), Position = UDim2.fromOffset(18, 12),
+	TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 41 }, upWin)
+local upClose = colorButton("X", Theme.Red, rgb(200, 40, 80), { Size = UDim2.fromOffset(40, 40), AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.new(1, -12, 0, 10), ZIndex = 41 }, upWin)
+local upSub = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Muted, TextStrokeTransparency = 1, Size = UDim2.new(1, -36, 0, 16),
+	Position = UDim2.fromOffset(18, 48), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 41 }, upWin)
+-- Tira con los 6 rangos
+-- 12 rangos: la tira se desliza en horizontal (antes cabían los 6 justos)
+local strip = make("ScrollingFrame", { Size = UDim2.new(1, -36, 0, 74), Position = UDim2.fromOffset(18, 70), BackgroundTransparency = 1, ZIndex = 41,
+	BorderSizePixel = 0, ScrollingDirection = Enum.ScrollingDirection.X, AutomaticCanvasSize = Enum.AutomaticSize.X, CanvasSize = UDim2.new(),
+	ScrollBarThickness = 4, VerticalScrollBarInset = Enum.ScrollBarInset.None }, upWin)
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Left },
+	strip)
+local stripTiles = {}
+local function multText(n)
+	local m = Config.Training.EquipmentMult * Config.MaquinaMult(n)
+	if m >= 1000 then
+		return "x" .. A(m)
+	end
+	return "x" .. (string.format("%.1f", m):gsub("%.0$", ""))
+end
+for n, r in ipairs(Config.Maquinas.Rangos) do
+	local f = make("Frame", { Size = UDim2.fromOffset(64, 66), BackgroundColor3 = Theme.White, ZIndex = 42, LayoutOrder = n }, strip)
+	corner(f, 12)
+	local s = stroke(f, Theme.Outline, 2)
+	gradient(f, r.color, r.color2, 90)
+	local gem = make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(26, 26),
+		Rotation = 45, BackgroundColor3 = r.color:Lerp(Theme.White, 0.4), ZIndex = 43 }, f)
+	corner(gem, 6)
+	stroke(gem, Theme.Outline, 2)
+	text({ Text = string.upper(r.nombre), Size = UDim2.new(1, -6, 0, 13), Position = UDim2.fromOffset(3, 36), ZIndex = 43 }, f)
+	text({ Text = multText(n), Font = Theme.Body,
+		Size = UDim2.new(1, -6, 0, 12), Position = UDim2.fromOffset(3, 50), ZIndex = 43 }, f)
+	local lock = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 0.45, ZIndex = 44 }, f)
+	corner(lock, 12)
+	stripTiles[n] = { frame = f, stroke = s, lock = lock }
+end
+-- Ahora → siguiente
+local nowBox = make("Frame", { Size = UDim2.fromOffset(190, 74), Position = UDim2.fromOffset(18, 152), BackgroundColor3 = rgb(16, 17, 34),
+	ZIndex = 41 }, upWin)
+corner(nowBox, 14)
+local nowStroke = stroke(nowBox, Theme.Muted, 2)
+local nowName = text({ Text = "", Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 10), ZIndex = 42 }, nowBox)
+local nowMult = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Muted, Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 44),
+	TextStrokeTransparency = 1, ZIndex = 42 }, nowBox)
+text({ Text = "➜", Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(210, 169), ZIndex = 41 }, upWin)
+local nextBox = make("Frame", { Size = UDim2.fromOffset(190, 74), Position = UDim2.new(1, -208, 0, 152), BackgroundColor3 = rgb(16, 17, 34),
+	ZIndex = 41 }, upWin)
+corner(nextBox, 14)
+local nextStroke = stroke(nextBox, Theme.Gold, 2)
+local nextName = text({ Text = "", Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 10), ZIndex = 42 }, nextBox)
+local nextMult = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Green, Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(10, 44),
+	TextStrokeTransparency = 1, ZIndex = 42 }, nextBox)
+local buyBtn, buyLabel, buyGrad = colorButton("Mejorar", Theme.Green, rgb(30, 160, 90), { Size = UDim2.new(1, -36, 0, 64),
+	Position = UDim2.new(0, 18, 1, -82), ZIndex = 41 }, upWin)
+local upStat = "Fuerza"
+local refreshMachineSignsRef -- (se define más abajo: carteles de rango encima de las máquinas)
+
+local function machineRank(statName)
+	local r = state and state.Maquinas and state.Maquinas[statName] or player:GetAttribute("Maquina" .. statName) or 1
+	return math.clamp(r, 1, #Config.Maquinas.Rangos)
+end
+
+
+local function renderUpgrade()
+	local n = machineRank(upStat)
+	local R = Config.Maquinas.Rangos
+	local cur, nxt = R[n], R[n + 1]
+	local st = Theme.Stats[upStat]
+	upTitle.Text = st.icon .. " MÁQUINAS DE " .. string.upper(upStat)
+	upSub.Text = "Mejora el mineral de tus máquinas de " .. upStat .. ": ganan más por cada repetición y se ven mejores."
+	upWinStroke.Color = cur.color
+	for k, tile in pairs(stripTiles) do
+		tile.lock.Visible = k > n
+		tile.stroke.Color = k == n and Theme.Gold or Theme.Outline
+		tile.stroke.Thickness = k == n and 4 or 2
+	end
+	nowName.Text = string.upper(cur.nombre)
+	nowName.TextColor3 = cur.color:Lerp(Theme.White, 0.3)
+	nowStroke.Color = cur.color
+	nowMult.Text = "Ahora " .. multText(n) .. " por clic en aparato"
+	if nxt then
+		nextBox.Visible = true
+		nextName.Text = string.upper(nxt.nombre)
+		nextName.TextColor3 = nxt.color:Lerp(Theme.White, 0.3)
+		nextStroke.Color = nxt.color
+		nextMult.Text = "Pasas a " .. multText(n + 1) .. "  (x" .. Config.Maquinas.Base .. ")"
+		local cost = Config.MaquinaCoste(n + 1)
+		local can = state and state.Coins >= cost
+		buyLabel.Text = "⬆ MEJORAR A " .. string.upper(nxt.nombre) .. "  ·  💰 " .. A(cost)
+		setButtonColors(buyGrad, can and Theme.Green or rgb(110, 110, 125), can and rgb(30, 160, 90) or rgb(70, 70, 85))
+	else
+		nextBox.Visible = false
+		buyLabel.Text = "💎 ¡RANGO MÁXIMO!"
+		setButtonColors(buyGrad, rgb(120, 235, 255), rgb(60, 140, 255))
+	end
+end
+
+local slopAvisados, slopVivos = {}, 0
+local okSlopSonidos, SlopSonidos = pcall(function()
+	return require(ReplicatedStorage:WaitForChild("SlopUI", 15):WaitForChild("Sonidos", 5))
+end)
+local function slopAviso(texto)
+	slopVivos += 1
+	-- sale desde abajo, encima del botón JUGAR: arriba tapaba la barra de monedas y el tutorial
+	local f = make("Frame", { AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(440, 88), Position = UDim2.new(0.5, 0, 1, 130),
+		BackgroundColor3 = rgb(26, 26, 30), ZIndex = 60 }, gui)
+	corner(f, 18)
+	stroke(f, rgb(8, 8, 10), 5)
+	local head = make("Frame", { Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Theme.White, ZIndex = 61 }, f)
+	corner(head, 16)
+	gradient(head, rgb(245, 30, 205), rgb(200, 70, 230), 0)
+	local t1 = text({ Text = "⬆ ¡MEJORA DISPONIBLE!", Size = UDim2.new(1, -20, 0, 30), Position = UDim2.fromOffset(10, 3), ZIndex = 62 }, head)
+	make("UIStroke", { Color = rgb(8, 8, 10), Thickness = 2.5 }, t1)
+	local t2 = text({ Text = texto, Size = UDim2.new(1, -24, 0, 30), Position = UDim2.fromOffset(12, 46), TextColor3 = rgb(255, 215, 120),
+		ZIndex = 62 }, f)
+	make("UIStroke", { Color = rgb(8, 8, 10), Thickness = 2.5 }, t2)
+	if okSlopSonidos and SlopSonidos then
+		pcall(SlopSonidos.Play, "Mejora")
+	end
+	TweenService:Create(f, TweenInfo.new(0.4, Enum.EasingStyle.Back), { Position = UDim2.new(0.5, 0, 1, -112 - (slopVivos - 1) * 98) }):Play()
+	task.delay(4.5, function()
+		local tw = TweenService:Create(f, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), { Position = UDim2.new(0.5, 0, 1, 130) })
+		tw:Play()
+		tw.Completed:Wait()
+		f:Destroy()
+		slopVivos -= 1
+	end)
+end
+local function slopAvisoMejoras()
+	if not (state and state.Coins) then
+		return
+	end
+	-- Si a la vez se pueden mejorar varias máquinas, un solo aviso (antes salían hasta 3 apilados que tapaban la barra)
+	local nuevas = {}
+	for _, st in ipairs({ "Fuerza", "Agilidad", "Dureza" }) do
+		local n = machineRank(st)
+		local nxt = Config.Maquinas.Rangos[n + 1]
+		local cost = nxt and Config.MaquinaCoste(n + 1)
+		if cost and state.Coins >= cost and not slopAvisados[st .. n] then
+			slopAvisados[st .. n] = true
+			table.insert(nuevas, { st = st, icon = Theme.Stats[st] and Theme.Stats[st].icon or "⛏️", rango = string.upper(nxt.nombre) })
 		end
 	end
-	table.sort(rows, function(a, b)
-		return a.LayoutOrder < b.LayoutOrder
-	end)
-	for i = FEED_MAX + 1, #rows do
-		rows[i]:Destroy()
-	end
-	task.delay(6, function()
-		if row.Parent then
-			local info = TweenInfo.new(0.6)
-			TweenService:Create(row, info, { BackgroundTransparency = 1 }):Play()
-			TweenService:Create(label, info, { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-			TweenService:Create(st, info, { Transparency = 1 }):Play()
-			task.wait(0.65)
-			row:Destroy()
+	if #nuevas == 1 then
+		task.spawn(slopAviso, nuevas[1].icon .. " Máquinas de " .. nuevas[1].st .. "  →  " .. nuevas[1].rango)
+	elseif #nuevas > 1 then
+		local iconos = ""
+		for _, v in ipairs(nuevas) do
+			iconos ..= v.icon
 		end
-	end)
+		task.spawn(slopAviso, iconos .. " " .. #nuevas .. " máquinas pueden subir de rango")
+	end
+end
+
+local function refreshRanks()
+	for statName, rp in pairs(rankPill) do
+		local n = machineRank(statName)
+		local r = Config.Maquinas.Rangos[n]
+		rp.label.Text = string.upper(r.nombre)
+		rp.grad.Color = ColorSequence.new(r.color, r.color2)
+		rp.mult.Text = multText(n) .. " en aparatos"
+		local nxt = Config.MaquinaCoste(n + 1)
+		local can = nxt and state and state.Coins >= nxt
+		rp.up.Text = can and "⬆ ¡Puedes mejorar!" or ""
+	end
+	if upWin.Visible then
+		renderUpgrade()
+	end
+	slopAvisoMejoras()
+end
+
+openUpgrade = function(statName)
+	upStat = statName
+	renderUpgrade()
+	upWin.Visible = true
+	local sc = upWin:FindFirstChildOfClass("UIScale")
+	if sc then
+		local target = sc.Scale
+		sc.Scale = target * 0.8
+		TweenService:Create(sc, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Scale = target }):Play()
+	end
+end
+upClose.Activated:Connect(function()
+	upWin.Visible = false
+end)
+local buying = false
+buyBtn.Activated:Connect(function()
+	if buying then
+		return
+	end
+	buying = true
+	local ok, res = Remotes:WaitForChild("MejorarMaquina"):InvokeServer(upStat)
+	buying = false
+	if ok then
+		if state then
+			state.Maquinas = state.Maquinas or {}
+			state.Maquinas[upStat] = math.min(#Config.Maquinas.Rangos, (state.Maquinas[upStat] or 1) + 1)
+		end
+		local r = Config.Maquinas.Rangos[machineRank(upStat)]
+		showToast("⛏️ ¡Máquinas de " .. upStat .. " de " .. r.nombre .. "! Ahora " .. multText(machineRank(upStat)), r.color)
+		refreshRanks()
+		if refreshMachineSignsRef then
+			refreshMachineSignsRef()
+		end
+	elseif res then
+		showToast("❌ " .. tostring(res), Theme.Red)
+	end
+end)
+for _, st in ipairs({ "Fuerza", "Agilidad", "Dureza" }) do
+	player:GetAttributeChangedSignal("Maquina" .. st):Connect(refreshRanks)
 end
 
 -- =====================================================================
--- MENÚ DERECHO: botones con icono
+-- MENÚ DERECHO: botones grandes con icono
 -- =====================================================================
-
 local rightCol = scaled(make("Frame", {
-	AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0),
-	Size = UDim2.fromOffset(78, 4 * 86), BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.45, 0),
+	Size = UDim2.fromOffset(78, 5 * 78 + 4 * 8), BackgroundTransparency = 1,
 }, gui))
 make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, rightCol)
 
 local menuDots = {}
 local windows = {}
 local openWindow -- se define más abajo
-local openEvoPanel, fillEvoPanel, evoPanel -- panel de evolución (se define con la ventana de Mascotas)
-local renderPets -- se define más abajo (la ventana de Mascotas solo se pinta si está abierta)
-local renderGoal, popNumber -- se definen más abajo
-local renderDaily -- v0.7: ventana del premio diario (se define más abajo)
-local lastCoins = nil
-local settingsLoaded = false
-local moreFlyout -- botones secundarios (Rebirth, Auto, Ajustes) que salen al pulsar "Más"
 
-local function menuButton(name, size, parent, order)
+for i, name in ipairs({ "Mascotas", "Biomas", "Tienda", "Rebirth", "Auto" }) do
 	local m = Theme.Menu[name]
-	local btn = make("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = Theme.White, BackgroundTransparency = 0.05, LayoutOrder = order }, parent)
-	corner(btn, 20)
-	stroke(btn, Theme.Outline, 3)
-	gradient(btn, m.a, m.b, 90)
+	local btn = make("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(78, 78),
+		BackgroundColor3 = rgb(40, 40, 46), LayoutOrder = i }, rightCol)
+	corner(btn, 18)
+	stroke(btn, rgb(8, 8, 10), 4)
+	local inner = make("Frame", { Size = UDim2.new(1, -10, 1, -10), Position = UDim2.fromOffset(5, 5), BackgroundColor3 = rgb(28, 28, 33),
+		ZIndex = 2 }, btn)
+	corner(inner, 14)
+	stroke(inner, rgb(70, 70, 82), 2)
+	gradient(inner, Color3.new(1, 1, 1), m.a:Lerp(Color3.new(1, 1, 1), 0.55), 90)
 	bouncy(btn)
-	-- brillo arriba (aspecto de botón "gomoso")
-	local gloss = make("Frame", { Size = UDim2.new(1, -10, 0.38, 0), Position = UDim2.fromOffset(5, 4), BackgroundColor3 = Theme.White,
-		BackgroundTransparency = 0.78, BorderSizePixel = 0 }, btn)
-	corner(gloss, 14)
-	icon(m.icon, { Size = UDim2.fromScale(0.5, 0.5), Position = UDim2.fromScale(0.25, 0.08) }, btn)
-	text({ Text = name, Size = UDim2.new(1, -6, 0.25, 0), Position = UDim2.new(0, 3, 0.7, 0) }, btn)
+	icon(m.icon, { Size = UDim2.fromOffset(46, 46), Position = UDim2.new(0.5, -23, 0, 4), ZIndex = 3 }, btn)
+	local menuLbl = text({ Text = name, Size = UDim2.new(1, 16, 0, 24), Position = UDim2.new(0, -8, 1, -21),
+		TextColor3 = m.a:Lerp(rgb(255, 240, 170), 0.45), ZIndex = 4 }, btn)
+	make("UIStroke", { Color = rgb(8, 8, 10), Thickness = 2.5, LineJoinMode = Enum.LineJoinMode.Round }, menuLbl)
 	-- Punto rojo de "tienes algo pendiente aquí"
 	local dot = make("Frame", { Size = UDim2.fromOffset(22, 22), Position = UDim2.new(1, -16, 0, -6),
-		BackgroundColor3 = Theme.Red, Visible = false, ZIndex = 3 }, btn)
+		BackgroundColor3 = Theme.Red, Visible = false, ZIndex = 6 }, btn)
 	corner(dot, 11)
 	stroke(dot, Theme.White, 2)
-	text({ Text = "!", Size = UDim2.fromScale(1, 1), ZIndex = 4 }, dot)
+	text({ Text = "!", Size = UDim2.fromScale(1, 1), ZIndex = 7 }, dot)
 	menuDots[name] = dot
 	btn.Activated:Connect(function()
-		if name == "Más" then
-			moreFlyout.Visible = not moreFlyout.Visible
-			return
-		end
-		if moreFlyout then
-			moreFlyout.Visible = false
-		end
 		openWindow(name)
 	end)
-	return btn
 end
-
-for i, name in ipairs({ "Mascotas", "Tienda", "Biomas" }) do
-	menuButton(name, 78, rightCol, i)
-end
-local moreBtn = menuButton("Más", 78, rightCol, 4)
-moreFlyout = make("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0, -10, 0.5, 0),
-	Size = UDim2.fromOffset(5 * 66 + 4 * 8, 66), BackgroundTransparency = 1, Visible = false }, moreBtn)
-make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right,
-	Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, moreFlyout)
-for i, name in ipairs({ "Diario", "Códigos", "Rebirth", "Auto", "Ajustes" }) do
-	menuButton(name, 66, moreFlyout, i)
+-- Remodelación F5: el menú agrupado (MenuSLOP) abre estas mismas ventanas; los puntos rojos pasan a sus categorías
+do
+	local okMenu, SlopMenu = pcall(function()
+		return require(ReplicatedStorage:WaitForChild("SlopUI"):WaitForChild("Menu", 10))
+	end)
+	if okMenu and SlopMenu then
+		for _, n in ipairs({ "Mascotas", "Biomas", "Tienda", "Rebirth", "Auto" }) do
+			SlopMenu.Registrar(n, function()
+				openWindow(n)
+			end)
+			local d = menuDots[n]
+			d:GetPropertyChangedSignal("Visible"):Connect(function()
+				SlopMenu.Aviso(n, d.Visible)
+			end)
+			SlopMenu.Aviso(n, d.Visible)
+		end
+		SlopMenu.Retirar(rightCol)
+	end
 end
 
 -- =====================================================================
 -- ZONA INFERIOR: aviso de zona + chips de info + botón LANZAR con cooldown
 -- =====================================================================
 local bottom = scaled(make("Frame", {
-	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10),
-	Size = UDim2.fromOffset(400, 146), BackgroundTransparency = 1,
+	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14),
+	Size = UDim2.fromOffset(440, 180), BackgroundTransparency = 1,
 }, gui))
 
-local zoneToast = make("Frame", { Size = UDim2.fromOffset(300, 30), Position = UDim2.new(0.5, -150, 0, 0),
-	BackgroundColor3 = rgb(255, 200, 50), BackgroundTransparency = 0.1, Visible = false }, bottom)
-corner(zoneToast, 15)
+local zoneToast = make("Frame", { Size = UDim2.fromOffset(330, 34), Position = UDim2.new(0.5, -165, 0, -62),
+	BackgroundColor3 = rgb(255, 200, 50), Visible = false }, bottom)
+corner(zoneToast, 17)
 stroke(zoneToast, Theme.Outline, 2)
 local zoneText = text({ Text = "", Size = UDim2.new(1, -16, 0.75, 0), Position = UDim2.new(0, 8, 0.125, 0) }, zoneToast)
 
-local chips = make("Frame", { Size = UDim2.fromOffset(340, 28), Position = UDim2.new(0.5, -170, 0, 38),
-	BackgroundColor3 = Theme.Panel, BackgroundTransparency = HUD_ALPHA }, bottom)
-corner(chips, 14)
-stroke(chips, rgb(80, 200, 255), 2)
-local infoChip = text({ Text = "-", Font = Theme.Body, Size = UDim2.new(1, -16, 0.7, 0), Position = UDim2.new(0, 8, 0.15, 0) }, chips)
+local chips = make("Frame", { Size = UDim2.new(1, 0, 0, 36), Position = UDim2.fromOffset(0, 42), BackgroundTransparency = 1 }, bottom)
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+	Padding = UDim.new(0, 8) }, chips)
+local function chip(iconText, color)
+	local f = make("Frame", { Size = UDim2.fromOffset(138, 36), BackgroundColor3 = Theme.Panel, BackgroundTransparency = 0.1 }, chips)
+	corner(f, 18)
+	stroke(f, color, 2)
+	icon(iconText, { Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(6, 5) }, f)
+	return text({ Text = "-", Size = UDim2.new(1, -44, 0.72, 0), Position = UDim2.new(0, 36, 0.14, 0),
+		TextXAlignment = Enum.TextXAlignment.Left }, f)
+end
+local heightChip = chip("📏", rgb(80, 200, 255))
+local luckChip = chip("🍀", Theme.Green)
+local breakChip = chip("💥", rgb(255, 120, 60))
+chips.Visible = false -- (v3) distancia, velocidad y golpes ya salen en la tarjeta de stats
 
 local throwBtn, throwLabel = colorButton("🚀 LANZAR", Theme.Throw.a, Theme.Throw.b, {
-	Size = UDim2.fromOffset(300, 70), Position = UDim2.new(0.5, -150, 1, -70),
+	Size = UDim2.fromOffset(380, 88), Position = UDim2.new(0.5, -190, 1, -88),
 }, bottom)
 throwLabel.Size = UDim2.new(1, -24, 0.62, 0)
 throwLabel.Position = UDim2.new(0, 12, 0.1, 0)
 local hint = text({ Text = "Tecla F", Font = Theme.Body, TextColor3 = rgb(255, 235, 220), Size = UDim2.new(1, 0, 0.2, 0),
 	Position = UDim2.new(0, 0, 0.74, 0) }, throwBtn)
-throwBtn.ClipsDescendants = true
--- Brillo que cruza el botón cuando está listo
-local throwShine = make("Frame", { Size = UDim2.new(0, 46, 1.6, 0), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.2, 0, 0.5, 0),
-	Rotation = 20, BackgroundColor3 = Theme.White, BackgroundTransparency = 0.35, BorderSizePixel = 0, ZIndex = 3 }, throwBtn)
-make("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2),
-	NumberSequenceKeypoint.new(1, 1) }) }, throwShine)
+-- Ya no hay botón de lanzar: te lanzas pisando el borde brillante del pasillo (norte del lobby)
+throwBtn.Visible = false
+bottom.Position = UDim2.new(0.5, 0, 1, 74)
 -- Capa de cooldown: se va vaciando mientras esperas
 local cdOverlay = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = rgb(0, 0, 0), BackgroundTransparency = 0.45,
 	BorderSizePixel = 0, ZIndex = 2 }, throwBtn)
@@ -494,14 +640,14 @@ corner(cdOverlay, 12)
 -- =====================================================================
 -- AVISOS: toast pequeño y tarjeta de mascota conseguida
 -- =====================================================================
-local toast = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 100),
+local toast = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 184),
 	Size = UDim2.fromOffset(440, 44), BackgroundColor3 = Theme.Panel, Visible = false, ZIndex = 20 }, gui))
 corner(toast, 14)
 local toastStroke = stroke(toast, Theme.Gold, 3)
 local toastText = text({ Text = "", Size = UDim2.new(1, -20, 0.7, 0), Position = UDim2.new(0, 10, 0.15, 0) }, toast)
 
 local toastId = 0
-local function showToast(msg, color)
+showToast = function(msg, color)
 	toastId += 1
 	local my = toastId
 	toastText.Text = msg
@@ -514,7 +660,7 @@ local function showToast(msg, color)
 	end)
 end
 
-local petCard = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.25),
+local petCard = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36),
 	Size = UDim2.fromOffset(340, 190), BackgroundColor3 = Theme.White, Visible = false, ZIndex = 15 }, gui))
 corner(petCard, 22)
 stroke(petCard, Theme.Outline, 4)
@@ -522,7 +668,6 @@ local petCardGrad = gradient(petCard, Theme.Panel, Theme.PanelSoft, 90)
 local petCardPop = make("UIScale", {}, petCard)
 local petCardTitle = text({ Text = "¡NUEVA MASCOTA!", Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 10) }, petCard)
 local petCardIcon = icon("🐰", { Size = UDim2.fromOffset(70, 70), Position = UDim2.new(0.5, -35, 0, 40) }, petCard)
-local petCardThumb = nil
 local petCardName = text({ Text = "", Size = UDim2.new(1, -20, 0, 32), Position = UDim2.fromOffset(10, 112) }, petCard)
 local petCardInfo = text({ Text = "", Font = Theme.Body, RichText = true, Size = UDim2.new(1, -20, 0, 22),
 	Position = UDim2.fromOffset(10, 150) }, petCard)
@@ -545,25 +690,13 @@ local function showPetCard(result)
 	end
 	petCardTitle.Text = rarity.tier >= 3 and ("✨ ¡" .. Formulas.Upper(rarity.label) .. "! ✨") or "¡NUEVA MASCOTA!"
 	setIcon(petCardIcon, pet and pet.icon or "❔")
-	if petCardThumb then
-		petCardThumb:Destroy()
-		petCardThumb = nil
-	end
-	local tpl = PetModels:FindFirstChild(result.pet.name)
-	petCardIcon.Visible = tpl == nil
-	if tpl then
-		petCardThumb = PetVisuals.Viewport(tpl, { Size = UDim2.fromOffset(78, 78), Position = UDim2.new(0.5, -39, 0, 35) })
-		petCardThumb.Parent = petCard
-	end
 	petCardName.Text = result.pet.name .. "  x" .. tostring(result.pet.mult)
 	local info = string.format("📏 %s m  ·  💰 +%s", A(result.height), A(result.coins))
 	if result.newRecord then
 		info ..= "  ·  <font color='#FFD700'>¡RÉCORD!</font>"
 	end
-	if result.sold then
-		info ..= string.format("  ·  <font color='#FF9A5A'>🎒 Lleno: vendida +%s</font>", A(result.sold.coins))
-	elseif result.replaced then
-		info ..= string.format("  ·  <font color='#FF9A5A'>🎒 Sustituye a %s (+%s)</font>", result.replaced.name, A(result.replaced.coins))
+	if not result.added then
+		info ..= "  ·  <font color='#FF5A5A'>Inventario lleno</font>"
 	end
 	petCardInfo.Text = info
 
@@ -580,6 +713,10 @@ local function showPetCard(result)
 			end
 		end
 	end)
+	for _, id in ipairs(result.newUnlocks) do
+		local biome = Formulas.GetBiome(id)
+		showToast("🔓 ¡Nuevo bioma: " .. (biome and biome.icon or "") .. " " .. id .. "!", rgb(60, 200, 255))
+	end
 end
 
 -- =====================================================================
@@ -621,14 +758,13 @@ function openWindow(name)
 	end
 	if name == nil or name == currentWindow then
 		currentWindow = nil
+		player:SetAttribute("VentanaAbierta", nil) -- Fase F: ExtrasCliente esconde la guía mientras hay ventana
 		return
 	end
 	currentWindow = name
+	player:SetAttribute("VentanaAbierta", name)
 	local w = windows[name]
 	w.frame.Visible = true
-	if name == "Mascotas" and state and state.Pets then
-		renderPets()
-	end
 	w.pop.Scale = 0.85
 	TweenService:Create(w.pop, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 end
@@ -640,147 +776,166 @@ local petsInfo = text({ Text = "", Font = Theme.Body, Size = UDim2.new(0.6, 0, 0
 	TextXAlignment = Enum.TextXAlignment.Left }, petsBody)
 local modeBtn, modeLabel, modeGrad = colorButton("Modo: Equipar", rgb(60, 160, 255), rgb(40, 100, 230),
 	{ Size = UDim2.fromOffset(200, 36), Position = UDim2.new(1, -200, 0, -4) }, petsBody)
-local petsGrid = make("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -42), Position = UDim2.fromOffset(0, 40),
+local petsGrid = make("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -80), Position = UDim2.fromOffset(0, 78),
 	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 8, CanvasSize = UDim2.new(),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y }, petsBody)
 make("UIGridLayout", { CellSize = UDim2.fromOffset(102, 118), CellPadding = UDim2.fromOffset(8, 8),
 	SortOrder = Enum.SortOrder.LayoutOrder }, petsGrid)
 padding(petsGrid, 6)
 
--- ---------- PANEL DE EVOLUCIÓN ----------
--- Cadena de las 3 fases (las que aún no tienes salen como silueta "???"), nivel y XP,
--- botón Alimentar (se come un duplicado) y botón Evolucionar (con su animación).
-do -- bloque propio: sus variables no cuentan para el límite de 200 locales del script
-local Evolucionar = require(script.Parent:WaitForChild("Evolucionar"))
-evoPanel = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(560, 420), BackgroundColor3 = Theme.White, Visible = false, ZIndex = 30 }, gui))
-corner(evoPanel, 22)
-local evoStroke = stroke(evoPanel, Theme.Outline, 4)
-gradient(evoPanel, Theme.Panel, Theme.PanelSoft, 90)
-local evoTitle = text({ Text = "", Size = UDim2.new(1, -120, 0, 34), Position = UDim2.fromOffset(20, 12),
-	TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31 }, evoPanel)
-local evoSub = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Muted, Size = UDim2.new(1, -120, 0, 18),
-	Position = UDim2.fromOffset(20, 46), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 31 }, evoPanel)
-local evoClose = colorButton("X", Theme.Red, rgb(200, 40, 60), { Size = UDim2.fromOffset(42, 42), Position = UDim2.new(1, -54, 0, 12), ZIndex = 31 }, evoPanel)
-local evoChain = make("Frame", { Size = UDim2.new(1, -40, 0, 180), Position = UDim2.fromOffset(20, 74), BackgroundTransparency = 1, ZIndex = 31 }, evoPanel)
-local evoLevel = text({ Text = "", Size = UDim2.new(0.6, 0, 0, 22), Position = UDim2.fromOffset(20, 264), ZIndex = 31,
-	TextXAlignment = Enum.TextXAlignment.Left }, evoPanel)
-local evoMult = text({ Text = "", TextColor3 = Theme.Gold, Size = UDim2.new(0.4, -40, 0, 22), Position = UDim2.new(0.6, 20, 0, 264),
-	TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 31 }, evoPanel)
-local _, evoXPFill = progressBar({ Size = UDim2.new(1, -40, 0, 14), Position = UDim2.fromOffset(20, 292), ZIndex = 31 }, evoPanel, rgb(120, 230, 255))
-local evoFeed, evoFeedLabel, evoFeedGrad = colorButton("", rgb(255, 170, 60), rgb(230, 110, 40),
-	{ Size = UDim2.new(0.5, -28, 0, 60), Position = UDim2.new(0, 20, 1, -96), ZIndex = 31 }, evoPanel)
-local evoGo, evoGoLabel, evoGoGrad = colorButton("", rgb(80, 230, 200), rgb(30, 160, 200),
-	{ Size = UDim2.new(0.5, -28, 0, 60), Position = UDim2.new(0.5, 8, 1, -96), ZIndex = 31 }, evoPanel)
-local evoTip = text({ Text = "Gana XP equipada (entrenar y lanzar) o comiéndose duplicados", Font = Theme.Body, TextColor3 = Theme.Muted,
-	Size = UDim2.new(1, -40, 0, 14), Position = UDim2.new(0, 20, 1, -26), ZIndex = 31 }, evoPanel)
-local evoPetId = nil
-local evoBusy = false
-local evoKey = nil
-
-local function findOwned(id)
-	for _, owned in ipairs(state and state.Pets or {}) do
-		if owned.id == id then
-			return owned
+-- Fase F: filtro del inventario por rareza (fila de botones; en móvil se desliza de lado)
+local petFilter = "Todas"
+local renderPetsRef -- (renderPets se define más abajo)
+local filterBar = make("ScrollingFrame", { Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, 38), BackgroundTransparency = 1,
+	BorderSizePixel = 0, ScrollBarThickness = 4, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(),
+	AutomaticCanvasSize = Enum.AutomaticSize.X }, petsBody)
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder,
+	VerticalAlignment = Enum.VerticalAlignment.Center }, filterBar)
+local filterChips = {}
+local FILTROS = { "Todas", "Comun", "Raro", "Epico", "SuperRaro", "Legendario", "Mitico", "Secreto" }
+local function paintChips()
+	for id, chip in pairs(filterChips) do
+		local on = id == petFilter
+		chip.BackgroundTransparency = on and 0 or 0.55
+		chip.TextColor3 = on and rgb(20, 18, 30) or Theme.White
+		local st = chip:FindFirstChildOfClass("UIStroke")
+		if st then
+			st.Thickness = on and 3 or 1.5
 		end
 	end
 end
+for i, id in ipairs(FILTROS) do
+	local r = Config.Rarities[id]
+	local chip = make("TextButton", { Text = r and r.label or "Todas", AutoButtonColor = true, Size = UDim2.fromOffset(r and 84 or 64, 28),
+		BackgroundColor3 = r and r.color or Theme.White, Font = Theme.Title or Enum.Font.FredokaOne, TextScaled = true, LayoutOrder = i }, filterBar)
+	corner(chip, 14)
+	stroke(chip, Theme.Outline, 1.5)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4) }, chip)
+	filterChips[id] = chip
+	chip.Activated:Connect(function()
+		petFilter = id
+		paintChips()
+		if renderPetsRef then
+			renderPetsRef()
+		end
+	end)
+end
+paintChips()
 
-local GREY_A, GREY_B = rgb(90, 90, 110), rgb(60, 60, 80)
+local lastPetsKey = nil
+-- Miniatura 3D de la criatura (como en la 1.1). Si no hay modelo, se queda el icono.
+local function mini3D(name, variantId, stage)
+	local M = game:GetService("ReplicatedStorage"):FindFirstChild("Mascotas3D")
+	local template = M and require(M.Modelos).Get(name, stage)
+	if not template then
+		return nil
+	end
+	return (require(M.PetVisuals).Viewport(template, nil, variantId))
+end
 
-fillEvoPanel = function()
-	local owned = evoPetId and findOwned(evoPetId)
+-- ===== EVOLUCIÓN: ficha de la criatura (modo Evolucionar) =====
+local Evolucionar = require(script.Parent:WaitForChild("Evolucionar"))
+local evoBusy = false
+local evoPetId = nil
+local evoPanel = make("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Theme.Panel, Visible = false, ZIndex = 20 }, petsBody)
+corner(evoPanel, 16)
+stroke(evoPanel, Theme.Outline, 3)
+local evoView = make("Frame", { Size = UDim2.new(0.42, 0, 1, -20), Position = UDim2.fromOffset(10, 10), BackgroundColor3 = Theme.White,
+	BackgroundTransparency = 0.85, ZIndex = 21 }, evoPanel)
+corner(evoView, 14)
+local evoRight = make("Frame", { Size = UDim2.new(0.56, -20, 1, -20), Position = UDim2.new(0.44, 10, 0, 10), BackgroundTransparency = 1, ZIndex = 21 }, evoPanel)
+local evoName = text({ Text = "", Size = UDim2.new(1, 0, 0, 34), ZIndex = 22, TextXAlignment = Enum.TextXAlignment.Left }, evoRight)
+local evoSub = text({ Text = "", Font = Theme.Body, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 36), ZIndex = 22,
+	TextXAlignment = Enum.TextXAlignment.Left }, evoRight)
+local evoStars = text({ Text = "", Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 60), ZIndex = 22, TextColor3 = Theme.Gold,
+	TextXAlignment = Enum.TextXAlignment.Left }, evoRight)
+local evoLvl = text({ Text = "", Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 92), ZIndex = 22,
+	TextXAlignment = Enum.TextXAlignment.Left }, evoRight)
+local evoBarBg = make("Frame", { Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 118), BackgroundColor3 = rgb(40, 40, 60), ZIndex = 22 }, evoRight)
+corner(evoBarBg, 8)
+local evoBar = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = rgb(80, 230, 200), ZIndex = 23 }, evoBarBg)
+corner(evoBar, 8)
+local evoStats = text({ Text = "", Font = Theme.Body, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 140), ZIndex = 22,
+	TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true }, evoRight)
+local feedBtn, feedLabel = colorButton("🍖 Alimentar", rgb(255, 170, 60), rgb(230, 110, 30),
+	{ Size = UDim2.new(0.48, 0, 0, 44), Position = UDim2.new(0, 0, 1, -50), ZIndex = 22 }, evoRight)
+local evoBtn, evoBtnLabel, evoBtnGrad = colorButton("🧬 Evolucionar", rgb(80, 230, 200), rgb(30, 160, 200),
+	{ Size = UDim2.new(0.5, 0, 0, 44), Position = UDim2.new(0.5, 0, 1, -50), ZIndex = 22 }, evoRight)
+local evoClose = colorButton("X", Theme.Red, rgb(200, 40, 60), { Size = UDim2.fromOffset(36, 36), Position = UDim2.new(1, -40, 0, 4), ZIndex = 24 }, evoPanel)
+for _, d in ipairs(evoPanel:GetDescendants()) do
+	if d:IsA("GuiObject") and d.ZIndex < 22 then
+		d.ZIndex = 22
+	end
+end
+
+local function ownedById(id)
+	for _, p in ipairs(state.Pets or {}) do
+		if p.id == id then
+			return p
+		end
+	end
+	return nil
+end
+
+local evoViewKey = nil
+local function renderEvo()
+	local owned = evoPetId and ownedById(evoPetId)
 	if not owned then
 		evoPanel.Visible = false
+		evoPetId = nil
 		return
 	end
 	local pet = Formulas.FindPet(owned.name)
 	local rarity = pet and Config.Rarities[pet.rarity]
-	local stage, lvl = Formulas.Stage(owned), Formulas.Level(owned)
-	evoStroke.Color = stage >= 3 and Theme.Gold or (rarity and rarity.color) or Theme.Outline
-	evoTitle.Text = string.rep("★", stage) .. "  " .. Formulas.DisplayName(owned)
-	evoSub.Text = (rarity and rarity.label or "") .. "  ·  Fase " .. stage .. " de " .. Config.Evolution.MaxStage
-	-- La cadena solo se redibuja si cambia la mascota o su fase
+	local variant = Formulas.OwnedVariant(owned)
+	local stage = Formulas.Stage(owned)
+	local live = state.EquippedXP and state.EquippedXP[owned.id]
+	local lvl = live and live[1] or Formulas.Level(owned)
+	local xp = live and live[2] or (owned.xp or 0)
 	local key = owned.id .. "#" .. stage
-	if key ~= evoKey then
-		evoKey = key
-		for _, ch in ipairs(evoChain:GetChildren()) do
-			ch:Destroy()
+	if key ~= evoViewKey then
+		evoViewKey = key
+		for _, c in ipairs(evoView:GetChildren()) do
+			if c:IsA("ViewportFrame") then c:Destroy() end
 		end
-		for s2 = 1, Config.Evolution.MaxStage do
-			local slot = make("Frame", { Size = UDim2.new(1 / 3, -24, 1, 0), Position = UDim2.new((s2 - 1) / 3, 12, 0, 0),
-				BackgroundColor3 = s2 == stage and rgb(40, 50, 90) or rgb(24, 26, 50), ZIndex = 31 }, evoChain)
-			corner(slot, 16)
-			stroke(slot, s2 == stage and Theme.Gold or Theme.Outline, s2 == stage and 3 or 2)
-			local known = s2 <= stage
-			local vf = petThumb(owned.name, s2, pet and pet.icon, { Size = UDim2.new(1, -10, 1, -34), Position = UDim2.fromOffset(5, 4), ZIndex = 32 }, slot)
-			if vf:IsA("ViewportFrame") and not known then
-				vf.ImageColor3 = Color3.new(0, 0, 0) -- silueta misteriosa: no sabes cómo será hasta evolucionar
-			end
-			text({ Text = known and Formulas.StageName(owned.name, s2) or "???", Size = UDim2.new(1, -8, 0, 22),
-				Position = UDim2.new(0, 4, 1, -28), ZIndex = 32, TextColor3 = known and Theme.White or Theme.Muted }, slot)
-			if s2 < Config.Evolution.MaxStage then
-				text({ Text = "➜", Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -2, 0.5, -24), ZIndex = 33,
-					TextColor3 = s2 < stage and Theme.Gold or Theme.Muted }, slot)
-				text({ Text = "Nv " .. Config.Evolution.EvolveAt[s2], Font = Theme.Body, Size = UDim2.fromOffset(40, 14),
-					Position = UDim2.new(1, -8, 0.5, 4), ZIndex = 33, TextColor3 = Theme.Muted }, slot)
-			end
+		local vf = mini3D(owned.name, variant.id, stage)
+		if vf then
+			vf.Size = UDim2.fromScale(1, 1)
+			vf.Position = UDim2.new()
+			vf.ZIndex = 22
+			vf.Parent = evoView
 		end
 	end
+	local special = variant.id ~= "Normal"
+	evoName.Text = (special and (variant.icono .. " ") or "") .. Formulas.DisplayName(owned)
+	evoName.TextColor3 = special and variant.color or Theme.White
+	evoSub.Text = (rarity and rarity.label or "") .. "  ·  Fase " .. stage .. " de " .. Config.Evolution.MaxStage
+	evoStars.Text = string.rep("★", stage) .. string.rep("☆", Config.Evolution.MaxStage - stage)
 	local cap = Formulas.LevelCap(stage)
-	local need = Formulas.XPToNext(lvl)
-	if lvl >= cap then
-		evoLevel.Text = "Nivel " .. lvl .. (Formulas.CanEvolve(owned) and "  ·  ¡LISTO!" or "  ·  MÁXIMO")
-		evoXPFill.Size = UDim2.fromScale(1, 1)
-	else
-		evoLevel.Text = string.format("Nivel %d / %d   ·   %d / %d XP", lvl, cap, math.floor(owned.xp or 0), need)
-		evoXPFill.Size = UDim2.fromScale(math.clamp((owned.xp or 0) / need, 0, 1), 1)
-	end
-	local mult = Formulas.OwnedPetMult(owned)
-	if stage < Config.Evolution.MaxStage then
-		evoMult.Text = string.format("x%.2f ➜ x%.2f", mult, Formulas.OwnedPetMult({ name = owned.name, stage = stage + 1, lvl = lvl }))
-	else
-		evoMult.Text = string.format("x%.2f", mult)
-	end
-	-- Duplicados que se puede comer (misma especie, sin equipar)
-	local equipped = {}
-	for _, id in ipairs(state.Equipped) do
-		equipped[id] = true
-	end
-	local dupes = 0
-	for _, o in ipairs(state.Pets) do
-		if o.id ~= owned.id and o.name == owned.name and not equipped[o.id] then
-			dupes += 1
-		end
-	end
-	evoFeedLabel.Text = "🍖 Alimentar (" .. dupes .. ")"
-	if dupes > 0 and lvl < cap then
-		setButtonColors(evoFeedGrad, rgb(255, 170, 60), rgb(230, 110, 40))
-	else
-		setButtonColors(evoFeedGrad, GREY_A, GREY_B)
-	end
+	local atCap = lvl >= cap
+	evoLvl.Text = "Nivel " .. lvl .. " / " .. cap .. (atCap and "  (máximo de esta fase)" or "")
+	evoBar.Size = UDim2.fromScale(atCap and 1 or math.clamp(xp / Formulas.XPToNext(lvl), 0, 1), 1)
+	evoStats.Text = string.format("Multiplicador x%.2f  ·  💰 %s/s en la granja", Formulas.OwnedPetMult(owned), Formulas.Abbrev(Formulas.PetIncome(owned)))
+		.. "\nGana XP equipada (entrenar y lanzarte) o dándole de comer una repetida."
 	local cost = Formulas.EvolveCost(owned)
-	if not cost then
-		evoGoLabel.Text = "👑 Fase final"
-		setButtonColors(evoGoGrad, Theme.Gold, rgb(255, 140, 40))
+	if stage >= Config.Evolution.MaxStage then
+		evoBtnLabel.Text = "👑 Fase final"
+		setButtonColors(evoBtnGrad, rgb(150, 150, 170), rgb(110, 110, 130))
 	elseif Formulas.CanEvolve(owned) then
-		evoGoLabel.Text = "✨ EVOLUCIONAR  🪙" .. A(cost)
-		if state.Coins >= cost then
-			setButtonColors(evoGoGrad, rgb(80, 230, 200), rgb(30, 160, 200))
-		else
-			setButtonColors(evoGoGrad, GREY_A, GREY_B)
-		end
+		evoBtnLabel.Text = "🧬 Evolucionar · 💰" .. Formulas.Abbrev(cost or 0)
+		setButtonColors(evoBtnGrad, rgb(80, 230, 200), rgb(30, 160, 200))
 	else
-		evoGoLabel.Text = "🔒 Nivel " .. Config.Evolution.EvolveAt[stage]
-		setButtonColors(evoGoGrad, GREY_A, GREY_B)
+		evoBtnLabel.Text = "🔒 Nivel " .. Config.Evolution.EvolveAt[stage]
+		setButtonColors(evoBtnGrad, rgb(150, 150, 170), rgb(110, 110, 130))
 	end
+	feedLabel.Text = atCap and "🍖 Lleno" or "🍖 Alimentar"
 end
 
-openEvoPanel = function(id)
-	evoPetId = id
-	evoKey = nil
+local function openEvo(petId)
+	evoPetId = petId
+	evoViewKey = nil
 	evoPanel.Visible = true
-	fillEvoPanel()
+	renderEvo()
 end
 
 evoClose.Activated:Connect(function()
@@ -788,49 +943,75 @@ evoClose.Activated:Connect(function()
 	evoPetId = nil
 end)
 
-evoFeed.Activated:Connect(function()
-	if not evoPetId or evoBusy then return end
+feedBtn.Activated:Connect(function()
+	if not evoPetId or evoBusy then
+		return
+	end
 	evoBusy = true
 	local res = Remotes.FeedPet:InvokeServer(evoPetId)
 	evoBusy = false
 	if res and res.ok then
-		showToast("🍖 " .. (res.msg or "") .. (res.canEvolve and "  ·  ¡Puede evolucionar!" or ""), rgb(255, 170, 60))
+		showToast("🍖 Se ha comido " .. tostring(res.food) .. (res.ups > 0 and (" · ¡+" .. res.ups .. " nivel" .. (res.ups > 1 and "es" or "") .. "!") or ""),
+			rgb(255, 170, 60))
+		if res.canEvolve then
+			showToast("🧬 ¡Ya puede evolucionar!", rgb(80, 230, 200))
+		end
 	else
 		showToast("⚠️ " .. (res and res.msg or "No se pudo"), Theme.Red)
 	end
 end)
 
-evoGo.Activated:Connect(function()
-	if not evoPetId or evoBusy then return end
+evoBtn.Activated:Connect(function()
+	if not evoPetId or evoBusy then
+		return
+	end
 	evoBusy = true
 	local res = Remotes.EvolvePet:InvokeServer(evoPetId)
 	if res and res.ok then
 		evoPanel.Visible = false
-		Evolucionar.Play(res)
-		addFeed("🧬 " .. res.from .. " ➜ " .. res.to, rgb(80, 230, 200))
-		openEvoPanel(evoPetId)
+		local win = petsBody:FindFirstAncestorWhichIsA("ScreenGui")
+		local ok, err = pcall(Evolucionar.Play, { name = res.species, stage = res.to, from = res.before and res.before.name,
+			to = res.name, mult = res.mult, income = res.income })
+		if not ok then
+			warn("[Evolucionar] " .. tostring(err))
+		end
+		evoPanel.Visible = true
+		evoViewKey = nil
+		renderEvo()
 	else
 		showToast("⚠️ " .. (res and res.msg or "No se pudo"), Theme.Red)
 	end
 	evoBusy = false
 end)
-end -- fin del panel de evolución
 
-local lastPetsKey = nil
-local MODES = {
-	Equipar     = { next = "Evolucionar", label = "Modo: Equipar",        a = rgb(60, 160, 255), b = rgb(40, 100, 230) },
-	Evolucionar = { next = "Vender",      label = "🧬 Modo: Evolucionar", a = rgb(80, 230, 200), b = rgb(30, 160, 200),
-		tip = "Toca una mascota para ver su evolución" },
-	Vender      = { next = "Equipar",     label = "💰 Modo: Vender",      a = Theme.Red,         b = rgb(200, 40, 60),
-		tip = "Toca una mascota sin equipar para venderla" },
-}
-renderPets = function()
-	if currentWindow ~= "Mascotas" then
-		return -- cerrada: se pintará al abrirla
+-- Aviso cuando una equipada sube de nivel
+local PetLevelUp = Remotes:WaitForChild("PetLevelUp", 10)
+if PetLevelUp then
+	PetLevelUp.OnClientEvent:Connect(function(ups)
+		for _, u in ipairs(ups) do
+			if u.canEvolve then
+				showToast("🧬 ¡" .. u.name .. " puede evolucionar! Mascotas » Modo Evolucionar", rgb(80, 230, 200))
+			else
+				showToast("⬆️ " .. u.name .. " sube a nivel " .. u.lvl, rgb(120, 200, 255))
+			end
+		end
+	end)
+end
+
+local function renderPets()
+	if evoPanel.Visible then
+		renderEvo()
 	end
 	local last = state.Pets[#state.Pets]
-	local key = tostring(state.PetsVersion) .. "|" .. #state.Pets .. "|" .. (last and last.id or "") .. "|"
-		.. table.concat(state.Equipped, ",") .. "|" .. petMode
+	local farmList = state.FarmPets or {}
+	local evoSig = {}
+	for _, p in ipairs(state.Pets) do
+		if (p.stage or 1) > 1 or (p.lvl or 1) > 1 then
+			table.insert(evoSig, string.sub(p.id, 1, 6) .. (p.stage or 1) .. "/" .. (p.lvl or 1))
+		end
+	end
+	local key = #state.Pets .. "|" .. (last and last.id or "") .. "|" .. table.concat(state.Equipped, ",") .. "|" .. petMode
+		.. "|" .. table.concat(farmList, ",") .. "|" .. tostring(state.FarmCapacity) .. "|" .. table.concat(evoSig, ",") .. "|" .. petFilter
 	if key == lastPetsKey then
 		return
 	end
@@ -844,52 +1025,71 @@ renderPets = function()
 	for _, id in ipairs(state.Equipped) do
 		equipped[id] = true
 	end
-	local full = #state.Pets >= Config.MaxInventory
-	petsInfo.Text = string.format("🎒 %d/%d%s   ·   ✅ %d/%d equipadas", #state.Pets, Config.MaxInventory,
-		full and " (lleno)" or "", #state.Equipped, Config.MaxEquippedPets)
-	petsInfo.TextColor3 = #state.Pets >= Config.MaxInventory * 0.9 and rgb(255, 150, 90) or Theme.White
+	local inFarm = {}
+	for _, id in ipairs(farmList) do
+		inFarm[id] = true
+	end
+	petsInfo.Text = string.format("🎒 %d/%d  ·  ✅ %d/%d  ·  🏡 %d/%d", #state.Pets, Config.MaxInventory,
+		#state.Equipped, Config.MaxEquippedPets, #farmList, state.FarmCapacity or Config.PetFarm.BaseCapacity)
 
+	local shownCount = 0
 	for _, owned in ipairs(state.Pets) do
 		local pet = Formulas.FindPet(owned.name)
-		if pet then
+		if pet and (petFilter == "Todas" or pet.rarity == petFilter) then
+			shownCount += 1
 			local rarity = Config.Rarities[pet.rarity]
 			local mult = Formulas.OwnedPetMult(owned)
-			local stage = Formulas.Stage(owned)
-			local lvl = Formulas.Level(owned)
 			local cell = make("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = Theme.White,
-				LayoutOrder = -math.floor(mult * 100) }, petsGrid)
+				LayoutOrder = -rarity.tier * 100000 - math.floor(mult * 100) }, petsGrid)
 			corner(cell, 14)
-			local edge = stage >= 3 and Theme.Gold or stage == 2 and rgb(90, 220, 255) or Theme.Outline
-			stroke(cell, edge, stage >= 2 and 4 or 3)
+			local variant = Formulas.OwnedVariant(owned)
+			local special = variant.id ~= "Normal"
+			stroke(cell, special and variant.color or Theme.Outline, special and 4 or 3)
 			gradient(cell, rarity.color:Lerp(Theme.White, 0.2), rarity.color:Lerp(Theme.Panel, 0.5), 90)
 			bouncy(cell)
-			petThumb(owned.name, stage, pet.icon, { Size = UDim2.fromOffset(56, 56), Position = UDim2.new(0.5, -28, 0, 4) }, cell)
-			text({ Text = string.rep("★", stage), TextColor3 = stage >= 3 and Theme.Gold or rgb(150, 235, 255),
-				Size = UDim2.fromOffset(44, 16), Position = UDim2.fromOffset(4, 3), TextXAlignment = Enum.TextXAlignment.Left }, cell)
-			text({ Text = Formulas.DisplayName(owned), Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 60) }, cell)
-			text({ Text = "x" .. string.format("%.2f", mult), TextColor3 = stage >= 2 and Theme.Gold or Theme.White,
-				Size = UDim2.new(1, -8, 0, 17), Position = UDim2.fromOffset(4, 78) }, cell)
-			text({ Text = "Nv " .. lvl .. " · " .. rarity.label, Font = Theme.Body, TextColor3 = rgb(230, 230, 240), Size = UDim2.new(1, -8, 0, 13),
-				Position = UDim2.fromOffset(4, 96) }, cell)
-			local cap = Formulas.LevelCap(stage)
-			local xpP = lvl >= cap and 1 or math.clamp((owned.xp or 0) / Formulas.XPToNext(lvl), 0, 1)
-			local _, xpFill = progressBar({ Size = UDim2.new(1, -16, 0, 5), Position = UDim2.new(0, 8, 1, -9) }, cell, rgb(120, 230, 255))
-			xpFill.Size = UDim2.fromScale(xpP, 1)
-			if Formulas.CanEvolve(owned) then
-				local up = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(-6, -6),
-					BackgroundColor3 = rgb(80, 230, 200), ZIndex = 3 }, cell)
-				corner(up, 13)
-				stroke(up, Theme.White, 2)
-				text({ Text = "⬆", Size = UDim2.fromScale(1, 1), ZIndex = 4 }, up)
-				local us = make("UIScale", {}, up)
-				TweenService:Create(us, TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.2 }):Play()
+			local stage = Formulas.Stage(owned)
+			local vf = mini3D(owned.name, variant.id, stage)
+			if vf then
+				vf.Size = UDim2.fromOffset(56, 52)
+				vf.Position = UDim2.new(0.5, -28, 0, 5)
+				vf.Parent = cell
+			else
+				icon(pet.icon, { Size = UDim2.fromOffset(48, 48), Position = UDim2.new(0.5, -24, 0, 8) }, cell)
+			end
+			text({ Text = (special and (variant.icono .. " ") or "") .. Formulas.DisplayName(owned), Size = UDim2.new(1, -8, 0, 20),
+				Position = UDim2.fromOffset(4, 58) }, cell)
+			-- Fase (estrellas) y nivel
+			text({ Text = string.rep("★", stage) .. " Nv" .. Formulas.Level(owned), TextColor3 = Formulas.CanEvolve(owned) and rgb(80, 230, 200) or Theme.Gold,
+				Size = UDim2.new(1, -8, 0, 14), Position = UDim2.fromOffset(4, 2), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 }, cell)
+			text({ Text = "x" .. string.format("%.2f", mult), TextColor3 = special and variant.color or Theme.White,
+				Size = UDim2.new(1, -8, 0, 18), Position = UDim2.fromOffset(4, 78) }, cell)
+			text({ Text = rarity.label, Font = Theme.Body, TextColor3 = rgb(230, 230, 240), Size = UDim2.new(1, -8, 0, 14),
+				Position = UDim2.fromOffset(4, 98) }, cell)
+			if equipped[owned.id] then
+				local badge = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -22, 0, -6),
+					BackgroundColor3 = Theme.Green, ZIndex = 3 }, cell)
+				corner(badge, 13)
+				stroke(badge, Theme.White, 2)
+				text({ Text = "✓", Size = UDim2.fromScale(1, 1) }, badge)
+			end
+			if inFarm[owned.id] then
+				local badge = make("Frame", { Size = UDim2.fromOffset(26, 26), Position = UDim2.new(0, -4, 0, -6),
+					BackgroundColor3 = rgb(90, 200, 110), ZIndex = 3 }, cell)
+				corner(badge, 13)
+				stroke(badge, Theme.White, 2)
+				text({ Text = "🏡", Size = UDim2.fromScale(1, 1) }, badge)
 			end
 			cell.Activated:Connect(function()
-				if petMode == "Evolucionar" then
-					openEvoPanel(owned.id)
-				elseif petMode == "Vender" then
-					local ok, msg = Remotes.SellPet:InvokeServer(owned.id)
-					showToast((ok and "💰 " or "⚠️ ") .. (msg or ""), ok and Theme.Gold or Theme.Red)
+				if petMode == "Granja" then
+					local ok, msg = Remotes.ToggleFarmPet:InvokeServer(owned.id)
+					if msg then
+						showToast((ok and "🏡 " or "⚠️ ") .. msg, ok and rgb(90, 200, 110) or Theme.Red)
+					end
+				elseif petMode == "Evolucionar" then
+					openEvo(owned.id)
+				elseif petMode == "Fusionar" then
+					local ok, msg = Remotes.FusePet:InvokeServer(owned.name)
+					showToast((ok and "⭐ " or "⚠️ ") .. (msg or ""), ok and Theme.Gold or Theme.Red)
 				else
 					local ok = Remotes.EquipPet:InvokeServer(owned.id)
 					if not ok then
@@ -899,17 +1099,43 @@ renderPets = function()
 			end)
 		end
 	end
+	-- Fase F: aviso si el filtro no deja ninguna
+	if shownCount == 0 and petFilter ~= "Todas" then
+		local r = Config.Rarities[petFilter]
+		local empty = make("TextLabel", { BackgroundTransparency = 1, Text = "Aún no tienes ninguna " .. (r and r.label or petFilter),
+			Font = Theme.Body, TextColor3 = rgb(200, 200, 215), TextScaled = true, LayoutOrder = 1 }, petsGrid)
+		make("UISizeConstraint", { MaxSize = Vector2.new(300, 30) }, empty)
+	end
+end
+renderPetsRef = function()
+	if state and state.Pets then
+		renderPets()
+	end
 end
 
 modeBtn.Activated:Connect(function()
-	petMode = MODES[petMode].next
-	local m = MODES[petMode]
-	modeLabel.Text = m.label
-	setButtonColors(modeGrad, m.a, m.b)
-	if m.tip then
-		showToast(m.tip, m.a)
+	-- Equipar -> Evolucionar -> Fusionar -> Granja -> Equipar
+	petMode = (petMode == "Equipar" and "Evolucionar") or (petMode == "Evolucionar" and "Fusionar")
+		or (petMode == "Fusionar" and "Granja") or "Equipar"
+	evoPanel.Visible = false
+	evoPetId = nil
+	if petMode == "Evolucionar" then
+		modeLabel.Text = "🧬 Modo: Evolucionar"
+		setButtonColors(modeGrad, rgb(80, 230, 200), rgb(30, 160, 200))
+		showToast("Toca una criatura para ver su nivel, alimentarla o evolucionarla", rgb(80, 230, 200))
+	elseif petMode == "Fusionar" then
+		modeLabel.Text = "⭐ Modo: Fusionar"
+		setButtonColors(modeGrad, rgb(255, 210, 60), rgb(255, 150, 30))
+		showToast("Toca una mascota: 5 iguales = 1 Dorada ★", Theme.Gold)
+	elseif petMode == "Granja" then
+		modeLabel.Text = "🏡 Modo: Granja"
+		setButtonColors(modeGrad, rgb(90, 220, 110), rgb(40, 160, 80))
+		showToast("Toca una mascota para meterla o sacarla de tu granja", rgb(90, 200, 110))
+	else
+		modeLabel.Text = "Modo: Equipar"
+		setButtonColors(modeGrad, rgb(60, 160, 255), rgb(40, 100, 230))
 	end
-	if state and state.Pets then
+	if state then
 		renderPets()
 	end
 end)
@@ -927,7 +1153,7 @@ for i, biome in ipairs(Config.Biomes) do
 	corner(row, 14)
 	local rowStroke = stroke(row, Theme.Outline, 2)
 	icon(biome.icon, { Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(12, 12) }, row)
-	text({ Text = biome.id == "Volcan" and "Volcán" or biome.id, Size = UDim2.fromOffset(220, 28), Position = UDim2.fromOffset(76, 8),
+	text({ Text = biome.nombre or biome.id, Size = UDim2.fromOffset(220, 28), Position = UDim2.fromOffset(76, 8),
 		TextXAlignment = Enum.TextXAlignment.Left }, row)
 	local req = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Muted, Size = UDim2.fromOffset(280, 16),
 		Position = UDim2.fromOffset(76, 36), TextXAlignment = Enum.TextXAlignment.Left }, row)
@@ -935,12 +1161,15 @@ for i, biome in ipairs(Config.Biomes) do
 	local go, goLabel, goGrad = colorButton("Ir", Theme.Green, rgb(30, 170, 90), { Size = UDim2.fromOffset(110, 46),
 		Position = UDim2.new(1, -122, 0.5, -23) }, row)
 	go.Activated:Connect(function()
+		if player:GetAttribute("BiomaVisual") == biome.id then -- ya lo estas viendo: vuelve al aspecto normal del mapa
+			player:SetAttribute("BiomaVisual", nil)
+			showToast("❄️ Vuelves a ver el mapa normal", rgb(60, 200, 255))
+			return
+		end
 		local ok = Remotes.SetBiome:InvokeServer(biome.id)
 		if ok then
-			showToast("🌍 Viajando a " .. biome.icon .. " " .. (biome.id == "Volcan" and "Volcán" or biome.id), rgb(60, 200, 255))
-			if currentWindow == "Biomas" then
-				openWindow("Biomas") -- cierra la ventana: el servidor ya te ha llevado a la isla
-			end
+			player:SetAttribute("BiomaVisual", biome.id) -- solo en este cliente: BiomasCliente cambia lo que ves tú
+			showToast("🌍 Ahora estás en " .. biome.icon .. " " .. biome.id, rgb(60, 200, 255))
 		elseif biome.id ~= (state and state.Biome) then
 			showToast("🔒 Necesitas un récord de " .. A(biome.unlock) .. " m", Theme.Red)
 		end
@@ -948,42 +1177,16 @@ for i, biome in ipairs(Config.Biomes) do
 	biomeRows[biome.id] = { stroke = rowStroke, req = req, fill = barFill, label = goLabel, grad = goGrad }
 end
 
--- Portal de Mundos de la granja: pulsar E o atravesar el velo abre esta ventana
-do
-	local PPS = game:GetService("ProximityPromptService")
-	PPS.PromptTriggered:Connect(function(prompt)
-		if prompt.Name == "PortalMundos" and currentWindow ~= "Biomas" then
-			openWindow("Biomas")
-		end
-	end)
-	task.spawn(function()
-		local hub = workspace:WaitForChild("Mundos", 60)
-		hub = hub and hub:WaitForChild("PortalMundos", 30)
-		local veil = hub and hub:WaitForChild("Velo", 10)
-		if not veil then
-			return
-		end
-		local last = 0
-		veil.Touched:Connect(function(hit)
-			local char = player.Character
-			if char and hit:IsDescendantOf(char) and os.clock() - last > 3 and currentWindow ~= "Biomas" then
-				last = os.clock()
-				openWindow("Biomas")
-			end
-		end)
-	end)
-end
-
 local function renderBiomes(unlocked)
 	for _, biome in ipairs(Config.Biomes) do
 		local r = biomeRows[biome.id]
-		if biome.id == state.Biome then
-			r.label.Text = "📍 Aquí"
+		if biome.id == player:GetAttribute("BiomaVisual") then
+			r.label.Text = "↩ Quitar"
 			setButtonColors(r.grad, rgb(60, 200, 255), rgb(40, 120, 255))
 			r.stroke.Color = rgb(60, 200, 255)
 			r.stroke.Thickness = 3
 		elseif unlocked[biome.id] then
-			r.label.Text = "Ir ➜"
+			r.label.Text = "Ir »"
 			setButtonColors(r.grad, Theme.Green, rgb(30, 170, 90))
 			r.stroke.Color = Theme.Outline
 			r.stroke.Thickness = 2
@@ -1004,13 +1207,14 @@ end
 local shopBody = createWindow("Tienda")
 text({ Text = "Mejora lo que lanzas: más altura y más suerte", Font = Theme.Body, TextColor3 = Theme.Muted,
 	Size = UDim2.new(1, 0, 0, 20) }, shopBody)
+-- Lista con scroll (ya hay más objetos de los que caben en la ventana)
 local shopList = make("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -30), Position = UDim2.fromOffset(0, 30), BackgroundTransparency = 1,
-	BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6,
 	ScrollingDirection = Enum.ScrollingDirection.Y }, shopBody)
 make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, shopList)
 local shopRows = {}
 for i, t in ipairs(Config.Throwables) do
-	local row = make("Frame", { Size = UDim2.new(1, 0, 0, 56), BackgroundColor3 = Theme.PanelSoft, LayoutOrder = i }, shopList)
+	local row = make("Frame", { Size = UDim2.new(1, -10, 0, 56), BackgroundColor3 = Theme.PanelSoft, LayoutOrder = i }, shopList)
 	corner(row, 12)
 	local rowStroke = stroke(row, Theme.Outline, 2)
 	icon(t.icon, { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(10, 8) }, row)
@@ -1022,65 +1226,9 @@ for i, t in ipairs(Config.Throwables) do
 		Position = UDim2.new(1, -180, 0.5, -21) }, row)
 	buy.Activated:Connect(function()
 		local ok, msg = Remotes.BuyThrowable:InvokeServer()
-		if ok then
-			Efectos.Confetti(50)
-			Efectos.Sound("Record", 1.1, 0.8)
-			Efectos.Banner("🎉 ¡NUEVO OBJETO!", msg, Theme.Gold, { hold = 1.4 })
-		else
-			showToast("⚠️ " .. (msg or ""), Theme.Red)
-		end
+		showToast((ok and "🎉 " or "⚠️ ") .. (msg or ""), ok and Theme.Green or Theme.Red)
 	end)
 	shopRows[i] = { stroke = rowStroke, label = buyLabel, grad = buyGrad }
-end
-
--- Huevos de la tienda (Config.Eggs): se compran y se abren al momento con su animación (AbrirHuevo).
-local AbrirHuevo = require(script.Parent:WaitForChild("AbrirHuevo"))
-local eggRows = {}
-local eggBusy = false
-for eggKey, egg in pairs(Config.Eggs or {}) do
-	local qColor = Config.Rarities.Quimera and Config.Rarities.Quimera.color or Theme.Gold
-	local row = make("Frame", { Size = UDim2.new(1, -10, 0, 104), BackgroundColor3 = Theme.White, LayoutOrder = 0 }, shopList)
-	corner(row, 12)
-	stroke(row, qColor, 3)
-	gradient(row, qColor:Lerp(Theme.Panel, 0.55), Theme.PanelSoft, 0)
-	local eggTpl = ReplicatedStorage:WaitForChild("ModelosLanzables"):FindFirstChild(egg.label)
-	if eggTpl then
-		PetVisuals.Viewport(eggTpl, { Size = UDim2.fromOffset(70, 70), Position = UDim2.fromOffset(4, 17) }).Parent = row
-	else
-		icon(egg.icon, { Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(14, 30) }, row)
-	end
-	local maxMult = 0
-	for _, pet in ipairs(egg.pets) do
-		maxMult = math.max(maxMult, pet.mult)
-	end
-	text({ Text = egg.icon .. " " .. egg.label .. "  ·  hasta x" .. tostring(maxMult), Size = UDim2.fromOffset(300, 26),
-		Position = UDim2.fromOffset(80, 6), TextXAlignment = Enum.TextXAlignment.Left }, row)
-	local chances = Formulas.EggChances(egg)
-	local odds = {}
-	for i, pet in ipairs(egg.pets) do
-		table.insert(odds, pet.name .. " " .. AbrirHuevo.ChanceText(chances[i]))
-	end
-	text({ Text = table.concat(odds, " · "), Font = Theme.Body, TextColor3 = qColor:Lerp(Theme.White, 0.4), TextScaled = false,
-		TextSize = 13, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-		Size = UDim2.new(1, -270, 0, 62), Position = UDim2.fromOffset(80, 36) }, row)
-	local buy, buyLabel, buyGrad = colorButton("🥚 " .. A(egg.cost), Theme.Gold, rgb(255, 140, 40), { Size = UDim2.fromOffset(170, 46),
-		Position = UDim2.new(1, -180, 0.5, -23) }, row)
-	buy.Activated:Connect(function()
-		if eggBusy then
-			return
-		end
-		eggBusy = true
-		local result = Remotes:WaitForChild("OpenEgg"):InvokeServer(eggKey)
-		if result and result.ok then
-			local r = Config.Rarities[result.pet.rarity]
-			AbrirHuevo.Play(result)
-			addFeed(string.format("%s <font color='#%s'>%s</font> x%s", egg.icon, r.color:ToHex(), result.pet.name, tostring(result.pet.mult)), r.color)
-		else
-			showToast("⚠️ " .. (result and result.msg or "No se pudo abrir"), Theme.Red)
-		end
-		eggBusy = false
-	end)
-	eggRows[eggKey] = { grad = buyGrad, cost = egg.cost }
 end
 
 local function renderShop()
@@ -1109,17 +1257,8 @@ local function renderShop()
 			r.stroke.Color = Theme.Outline
 		end
 	end
-	for _, er in pairs(eggRows) do
-		if state.Coins >= er.cost then
-			setButtonColors(er.grad, Theme.Gold, rgb(255, 140, 40))
-		else
-			setButtonColors(er.grad, rgb(120, 100, 60), rgb(90, 70, 40))
-		end
-	end
 end
 
-local renderRebirth
-do -- bloque propio (límite de 200 locales)
 -- ---------- REBIRTH ----------
 local rebirthBody = createWindow("Rebirth")
 local rbTitle = text({ Text = "", Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 6) }, rebirthBody)
@@ -1134,25 +1273,20 @@ local rbBtn, rbBtnLabel, rbGrad = colorButton("🔄 REBIRTH", rgb(170, 90, 255),
 rbBtn.Activated:Connect(function()
 	local ok, msg = Remotes.Rebirth:InvokeServer()
 	if ok then
-		Efectos.Flash(rgb(170, 100, 255), 0.4, 0.7)
-		Efectos.Shake(0.5)
-		Efectos.Confetti(90)
-		Efectos.Sound("Legendario", 0.9, 0.8)
-		Efectos.Banner("🔄 ¡REBIRTH!", "Entreno x" .. string.format("%.1f", 1 + state.Rebirths * Config.Rebirth.MultPerRebirth) .. " para siempre",
-			rgb(200, 140, 255), { rays = true })
+		showToast("🔄 ¡REBIRTH! Ahora entrenas más rápido", rgb(170, 100, 255))
 	else
 		showToast("⚠️ " .. (msg or "Aún no puedes"), Theme.Red)
 	end
 end)
 
-renderRebirth = function()
+local function renderRebirth()
 	local per = Config.Rebirth.MultPerRebirth
 	local now = 1 + state.Rebirths * per
 	local nxt = 1 + (state.Rebirths + 1) * per
 	local total = state.Fuerza + state.Agilidad + state.Dureza
 	local progress = math.clamp(total / state.RebirthCost, 0, 1)
 	rbTitle.Text = "Rebirths: " .. state.Rebirths
-	rbMult.Text = string.format("Entreno x%.1f  ➜  <font color='#7CFF9B'>x%.1f</font>", now, nxt)
+	rbMult.Text = string.format("Entreno x%.1f  »  <font color='#7CFF9B'>x%.1f</font>", now, nxt)
 	rbFill.Size = UDim2.fromScale(progress, 1)
 	rbProgress.Text = string.format("%s / %s stats", A(total), A(state.RebirthCost))
 	if progress >= 1 then
@@ -1164,10 +1298,6 @@ renderRebirth = function()
 	end
 end
 
-end
-
-local renderAuto
-do -- bloque propio (límite de 200 locales)
 -- ---------- AUTO ----------
 local autoBody = createWindow("Auto")
 text({ Text = "🤖 Auto-Entrenar", Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 4),
@@ -1203,7 +1333,7 @@ autoThrowBtn.Activated:Connect(function()
 	end
 end)
 
-renderAuto = function()
+local function renderAuto()
 	for _, b in ipairs(autoTrainButtons) do
 		if state.AutoTrain == b.key then
 			local st = b.key and Theme.Stats[b.key]
@@ -1221,358 +1351,54 @@ renderAuto = function()
 	end
 end
 
-end
-
--- ---------- AJUSTES ----------
-local settingsBody = createWindow("Ajustes")
-local function settingRow(y, title, desc)
-	text({ Text = title, Size = UDim2.new(0.55, 0, 0, 28), Position = UDim2.fromOffset(0, y),
-		TextXAlignment = Enum.TextXAlignment.Left }, settingsBody)
-	text({ Text = desc, Font = Theme.Body, TextColor3 = Theme.Muted, Size = UDim2.new(0.55, 0, 0, 16),
-		Position = UDim2.fromOffset(0, y + 30), TextXAlignment = Enum.TextXAlignment.Left }, settingsBody)
-	return colorButton("", rgb(70, 70, 90), rgb(50, 50, 70), { Size = UDim2.fromOffset(220, 48),
-		Position = UDim2.new(1, -224, 0, y + 2) }, settingsBody)
-end
-
-local CINE = {
-	Raras   = { next = "Siempre", label = "✨ Solo raras",  a = rgb(170, 90, 255), b = rgb(110, 60, 230) },
-	Siempre = { next = "Nunca",   label = "🎬 Siempre",     a = Theme.Green,       b = rgb(30, 170, 90) },
-	Nunca   = { next = "Raras",   label = "⛔ Nunca",       a = rgb(90, 90, 110),  b = rgb(60, 60, 80) },
-}
-local _, cineLabel, cineGrad = settingRow(0, "🎬 Cinemática al lanzar", "Solo raras = Épico o mejor; el resto sin cortar el farmeo")
-local function paintCine()
-	local c = CINE[settings.cinematic]
-	cineLabel.Text = c.label
-	setButtonColors(cineGrad, c.a, c.b)
-end
-cineGrad.Parent.Activated:Connect(function()
-	settings.cinematic = CINE[settings.cinematic].next
-	paintCine()
-	Remotes.SaveSettings:FireServer(settings)
-end)
-paintCine()
-
-local _, fxLabel, fxGrad = settingRow(66, "🌦️ Efectos del cielo", "Bajos = menos lluvia, sin brillo ni rayos (móviles)")
-local function paintFx()
-	fxLabel.Text = settings.lowFx and "🔋 Bajos" or "✨ Altos"
-	if settings.lowFx then
-		setButtonColors(fxGrad, rgb(90, 90, 110), rgb(60, 60, 80))
-	else
-		setButtonColors(fxGrad, rgb(60, 200, 255), rgb(40, 120, 255))
-	end
-	Lighting:SetAttribute("EfectosBajos", settings.lowFx)
-	Efectos.Low = settings.lowFx
-end
-fxGrad.Parent.Activated:Connect(function()
-	settings.lowFx = not settings.lowFx
-	paintFx()
-	Remotes.SaveSettings:FireServer(settings)
-end)
-paintFx()
-
-local _, hideLabel, hideGrad = settingRow(264, "👁️ Ocultar interfaz", "Para ver el cielo o grabar. Tecla H o el ojo para volver")
-hideLabel.Text = "👁️ Ocultar"
-setButtonColors(hideGrad, rgb(255, 160, 70), rgb(230, 100, 50))
-
-local skyInfo = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Muted, Size = UDim2.new(1, 0, 0, 20),
-	Position = UDim2.fromOffset(0, 326) }, settingsBody)
-
--- v0.7: música y efectos de sonido (se guardan con tus datos)
-do
-	local function toggleRow(y, title, desc, key, onLabel, offLabel, apply)
-		local btn, label, grad = settingRow(y, title, desc)
-		local function paint()
-			label.Text = settings[key] and onLabel or offLabel
-			if settings[key] then
-				setButtonColors(grad, Theme.Green, rgb(30, 170, 90))
-			else
-				setButtonColors(grad, rgb(90, 90, 110), rgb(60, 60, 80))
-			end
-			apply(settings[key])
-		end
-		btn.Activated:Connect(function()
-			settings[key] = not settings[key]
-			paint()
-			Remotes.SaveSettings:FireServer(settings)
-		end)
-		paint()
-		return paint
-	end
-	local paintMusic = toggleRow(132, "🎵 Música", "Una canción distinta en cada zona y en cada isla", "music",
-		"🎵 Sí", "🔇 No", function(on)
-			SoundService:SetAttribute("MusicaOn", on)
-		end)
-	local paintSfx = toggleRow(198, "🔊 Efectos de sonido", "Monedas, rarezas, récords...", "sfx",
-		"🔊 Sí", "🔇 No", function(on)
-			SoundService:SetAttribute("SonidosOn", on)
-		end)
-	-- applySnapshot llama a esto cuando llegan los ajustes guardados
-	windows.Ajustes.repaintSound = function()
-		paintMusic()
-		paintSfx()
-	end
-end
-
--- Botón flotante para volver a mostrar el HUD (en móvil no hay tecla H)
-local showGui = make("ScreenGui", { Name = "MostrarHUD", ResetOnSpawn = false, Enabled = false },
-	player:WaitForChild("PlayerGui"))
-local showBtn = make("TextButton", { Text = "👁️", Font = Theme.Title, TextScaled = true, TextColor3 = Theme.White,
-	BackgroundColor3 = Theme.Panel, BackgroundTransparency = 0.4, AnchorPoint = Vector2.new(0, 0),
-	Position = UDim2.new(0, 10, 0, 56), Size = UDim2.fromOffset(46, 46) }, showGui)
-corner(showBtn, 23)
-
-local function setHudHidden(hidden)
-	hudHidden = hidden
-	if not Lighting:GetAttribute("Cinematica") then
-		gui.Enabled = not hidden
-	end
-	showGui.Enabled = hidden
-	if hidden then
-		openWindow(nil)
-	end
-end
-hideGrad.Parent.Activated:Connect(function()
-	setHudHidden(true)
-end)
-showBtn.Activated:Connect(function()
-	setHudHidden(false)
-end)
-UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.H then
-		setHudHidden(not hudHidden)
-	end
-end)
-
--- ---------- PREMIO DIARIO (v0.7) ----------
--- 7 días seguidos; el 7º trae un Huevo Quimera. Se abre solo al entrar si hay premio, y el menú "Más" lleva
--- un punto rojo mientras esté sin recoger.
-do
-	local body = createWindow("Diario")
-	local streakText = text({ Text = "", Font = Theme.Body, Size = UDim2.new(1, 0, 0, 24),
-		TextXAlignment = Enum.TextXAlignment.Left }, body)
-	local row = make("Frame", { Size = UDim2.new(1, 0, 0, 170), Position = UDim2.fromOffset(0, 34), BackgroundTransparency = 1 }, body)
-	make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8),
-		HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, row)
-	local cards = {}
-	for i, reward in ipairs(Config.DailyRewards) do
-		local card = make("Frame", { Size = UDim2.fromOffset(72, 160), BackgroundColor3 = Theme.PanelSoft, LayoutOrder = i }, row)
-		corner(card, 14)
-		local st = stroke(card, Theme.Outline, 3)
-		text({ Text = "Día " .. i, Size = UDim2.new(1, -8, 0, 22), Position = UDim2.fromOffset(4, 6) }, card)
-		icon(reward.egg and "🥚" or "💰", { Size = UDim2.fromOffset(40, 40), Position = UDim2.new(0.5, -20, 0, 34) }, card)
-		local amount = text({ Text = "", Font = Theme.Body, TextColor3 = Theme.Gold, Size = UDim2.new(1, -8, 0, 18),
-			Position = UDim2.fromOffset(4, 82) }, card)
-		text({ Text = reward.egg and "+ Huevo" or "", Font = Theme.Body, TextColor3 = rgb(40, 230, 170),
-			Size = UDim2.new(1, -8, 0, 16), Position = UDim2.fromOffset(4, 104) }, card)
-		local check = text({ Text = "✅", Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 126), Visible = false }, card)
-		cards[i] = { frame = card, stroke = st, amount = amount, check = check, reward = reward }
-	end
-	local claimBtn, claimLabel, claimGrad = colorButton("🎁 ¡Recoger!", Theme.Green, rgb(30, 170, 90),
-		{ Size = UDim2.fromOffset(260, 56), Position = UDim2.new(0.5, -130, 1, -100) }, body)
-	local tip = text({ Text = "Entra cada día para no perder la racha. Se renueva a medianoche (hora UTC).", Font = Theme.Body,
-		TextColor3 = Theme.Muted, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 1, -30) }, body)
-	tip.TextScaled = true
-
-	-- Monedas que daría ahora el premio de un día (las mismas cuentas que el servidor)
-	local function coinsFor(reward)
-		local perThrow = Formulas.Coins(Formulas.ThrowScore(state.Height or 0, state.BreakFactor or 1))
-		return (reward.coins or 0) + (reward.throws or 0) * perThrow
-	end
-
-	local busy = false
-	local autoOpened = false
-	renderDaily = function()
-		if not state or state.DailyNext == nil then
-			return
-		end
-		local today = state.DailyNext
-		for i, c in ipairs(cards) do
-			c.amount.Text = A(coinsFor(c.reward))
-			local done = i < today or (i == today and not state.DailyReady)
-			c.check.Visible = done
-			c.frame.BackgroundColor3 = done and rgb(40, 90, 70) or Theme.PanelSoft
-			c.stroke.Color = (i == today) and Theme.Gold or Theme.Outline
-			c.stroke.Thickness = (i == today) and 4 or 3
-		end
-		if state.DailyReady then
-			streakText.Text = string.format("🔥 Toca el día %d de %d", today, #cards)
-			claimLabel.Text = "🎁 ¡Recoger!"
-			setButtonColors(claimGrad, Theme.Green, rgb(30, 170, 90))
-		else
-			streakText.Text = string.format("🔥 Racha: %d día%s. ¡Vuelve mañana!", today, today == 1 and "" or "s")
-			claimLabel.Text = "✅ Recogido hoy"
-			setButtonColors(claimGrad, rgb(90, 90, 110), rgb(60, 60, 80))
-		end
-		-- La primera vez que hay premio en esta sesión, se abre la ventana sola (pero no encima del tutorial)
-		if state.DailyReady and not autoOpened and state.TutorialDone then
-			autoOpened = true
-			task.delay(2, function()
-				if currentWindow == nil and not Lighting:GetAttribute("Cinematica") then
-					openWindow("Diario")
-				end
-			end)
-		end
-	end
-
-	claimBtn.Activated:Connect(function()
-		if busy or not (state and state.DailyReady) then
-			return
-		end
-		busy = true
-		local result = Remotes:WaitForChild("ClaimDaily"):InvokeServer()
-		if result and result.ok then
-			Efectos.Sound("Record", 1, 0.8)
-			Efectos.Confetti(60)
-			Efectos.Banner("🎁 ¡PREMIO DEL DÍA " .. result.day .. "!", "+" .. A(result.coins) .. " monedas", Theme.Gold, { hold = 1.6 })
-			addFeed("🎁 Premio diario: 💰" .. A(result.coins), Theme.Gold)
-			if result.egg and result.egg.ok then
-				openWindow(nil)
-				AbrirHuevo.Play(result.egg)
-			end
-		else
-			showToast("⚠️ " .. (result and result.msg or "No se pudo recoger"), Theme.Red)
-		end
-		busy = false
-	end)
-end
-
--- ---------- CÓDIGOS (v0.7) ----------
--- El texto solo se compara con Config.Codigos en el servidor; nadie más lo ve.
-do
-	local body = createWindow("Códigos")
-	text({ Text = "¿Tienes un código? Escríbelo aquí", Size = UDim2.new(1, 0, 0, 30) }, body)
-	text({ Text = "Los códigos nuevos se anuncian en la descripción del juego y en el grupo.", Font = Theme.Body,
-		TextColor3 = Theme.Muted, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 34) }, body)
-	local box = make("TextBox", { Text = "", PlaceholderText = "CÓDIGO", ClearTextOnFocus = false, Font = Theme.Title,
-		TextScaled = true, TextColor3 = Theme.White, PlaceholderColor3 = Theme.Muted, BackgroundColor3 = Theme.PanelSoft,
-		Size = UDim2.new(0.8, 0, 0, 60), Position = UDim2.new(0.1, 0, 0, 80) }, body)
-	corner(box, 14)
-	stroke(box, rgb(80, 200, 255), 3)
-	padding(box, 10)
-	local redeem = colorButton("🎟️ Canjear", rgb(80, 200, 255), rgb(120, 90, 255),
-		{ Size = UDim2.fromOffset(240, 56), Position = UDim2.new(0.5, -120, 0, 166) }, body)
-	local busy = false
-	redeem.Activated:Connect(function()
-		if busy or box.Text == "" then
-			return
-		end
-		busy = true
-		local result = Remotes:WaitForChild("RedeemCode"):InvokeServer(box.Text)
-		if result and result.ok then
-			box.Text = ""
-			Efectos.Sound("Record", 1.1, 0.7)
-			Efectos.Confetti(40)
-			showToast("🎉 " .. result.msg, Theme.Green)
-			if result.egg and result.egg.ok then
-				openWindow(nil)
-				AbrirHuevo.Play(result.egg)
-			end
-		else
-			showToast("⚠️ " .. (result and result.msg or "No se pudo canjear"), Theme.Red)
-		end
-		busy = false
-	end)
-end
-
--- Reloj y tiempo (los calcula el script Ambiente)
-local WEATHER_NAME = { Despejado = "Despejado", Nublado = "Nublado", Lluvia = "Lluvia", Tormenta = "Tormenta",
-	Niebla = "Niebla" }
-task.spawn(function()
-	while true do
-		local clock = Lighting.ClockTime
-		local h = math.floor(clock)
-		local m = math.floor((clock - h) * 60 / 10) * 10
-		local weather = Lighting:GetAttribute("Tiempo") or "Despejado"
-		local ic = Lighting:GetAttribute("TiempoIcono") or "☀️"
-		local isNight = clock < 6 or clock >= 19.5
-		if isNight and weather == "Despejado" then
-			ic = "🌙"
-		end
-		if not Lighting:GetAttribute("Cinematica") then
-			clockText.Text = string.format("%02d:%02d", h, m)
-			setIcon(clockIcon, ic)
-			skyInfo.Text = string.format("🕐 %02d:%02d  ·  %s %s  ·  un día dura %d min", h, m, ic,
-				WEATHER_NAME[weather] or weather, math.floor(Config.Ambiente.DayLength / 60))
-		end
-		task.wait(0.5)
-	end
-end)
-
--- ---------- BARRA DE OBJETIVO (debajo de la barra de arriba) ----------
--- Te dice siempre qué te falta para el siguiente bioma, sin abrir ningún menú.
-local goalBar = scaled(make("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 10),
-	Size = UDim2.fromOffset(440, 34), BackgroundColor3 = Theme.Panel, BackgroundTransparency = HUD_ALPHA }, gui))
-corner(goalBar, 17)
-local goalStroke = stroke(goalBar, rgb(60, 200, 255), 2)
-local goalFill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = rgb(60, 200, 255),
-	BackgroundTransparency = 0.35, BorderSizePixel = 0 }, goalBar)
-corner(goalFill, 17)
-make("UIGradient", { Color = ColorSequence.new(Theme.White, rgb(200, 200, 200)), Rotation = 90 }, goalFill)
-local goalText = text({ Text = "", Font = Theme.Body, Size = UDim2.new(1, -20, 0.72, 0), Position = UDim2.new(0, 10, 0.14, 0),
-	ZIndex = 2 }, goalBar)
-
-function renderGoal()
-	local nextBiome = nil
-	for _, b in ipairs(Config.Biomes) do
-		if state.BestHeight < b.unlock then
-			nextBiome = b
-			break
-		end
-	end
-	if nextBiome then
-		local p = math.clamp(state.BestHeight / nextBiome.unlock, 0, 1)
-		TweenService:Create(goalFill, TweenInfo.new(0.4), { Size = UDim2.fromScale(math.max(p, 0.03), 1) }):Play()
-		goalText.Text = string.format("🏆 %s m  ➜  %s %s a %s m  (%d%%)", A(state.BestHeight), nextBiome.icon,
-			nextBiome.id == "Volcan" and "Volcán" or nextBiome.id, A(nextBiome.unlock), math.floor(p * 100))
-		goalStroke.Color = rgb(60, 200, 255)
-		goalFill.BackgroundColor3 = rgb(60, 200, 255)
-	else
-		goalFill.Size = UDim2.fromScale(1, 1)
-		goalText.Text = "🏆 ¡Todos los biomas desbloqueados!  ·  Récord: " .. A(state.BestHeight) .. " m"
-		goalStroke.Color = Theme.Gold
-		goalFill.BackgroundColor3 = Theme.Gold
-	end
-end
-
--- "+N" que sube y se desvanece junto a un panel (monedas)
-function popNumber(parent, msg, color)
-	-- Sale por debajo del panel y baja un poco mientras se desvanece (arriba no hay sitio: es el borde de la pantalla)
-	local l = text({ Text = msg, TextColor3 = color, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(90, 20),
-		Position = UDim2.new(1, -6, 1, 2), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 5 }, parent)
-	TweenService:Create(l, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Position = UDim2.new(1, -6, 1, 24), TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
-	task.delay(0.95, function()
-		l:Destroy()
-	end)
-end
-
 -- =====================================================================
 -- PINTAR ESTADO
 -- =====================================================================
+-- Remaster F9b: los números cuentan hacia su valor y sale "+X" (solo visual)
+local okHV, HUDVivo = pcall(require, script.Parent:WaitForChild("HUDVivo", 10))
+if not okHV then
+	HUDVivo = nil
+end
+local function fmtCoins(v)
+	return "$" .. A(v)
+end
+
 local function render()
 	if not state then
 		return
 	end
-	if lastCoins and state.Coins > lastCoins then
-		popNumber(coinsText.Parent, "+" .. A(state.Coins - lastCoins), Theme.Gold)
+	if HUDVivo then
+		HUDVivo.Numero(coinsText, state.Coins, fmtCoins)
+	else
+		coinsText.Text = "$" .. A(state.Coins)
 	end
-	lastCoins = state.Coins
-	setCounter(coinsText, state.Coins)
+	recordText.Text = A(state.BestHeight) .. " m"
 	rebirthText.Text = tostring(state.Rebirths)
-	renderGoal()
+	petsText.Text = string.format("%d/%d", #(state.Pets or {}), Config.MaxInventory)
 
-	local biome = Formulas.GetBiome(state.Biome)
+	-- ALPHA 1.3: el bioma que has elegido ver (las carreras no te lo cambian); si aún no has elegido, el de tu progreso
+	local biome = Formulas.GetBiome(player:GetAttribute("BiomaVisual") or state.Biome)
 	setIcon(biomeIcon, biome and biome.icon or "🌍")
-	biomeText.Text = state.Biome == "Volcan" and "Volcán" or state.Biome
+	biomeText.Text = biome and (biome.nombre or biome.id) or state.Biome
 	for statName, label in pairs(statValue) do
-		setCounter(label, state[statName])
-		statRate[statName].Text = "+" .. rateText(Config.Training.ClickGain * Config.Stats[statName].base * state.TrainMult) .. "/clic"
+		if HUDVivo then
+			HUDVivo.Numero(label, state[statName] or 0, A)
+		else
+			label.Text = A(state[statName])
+		end
 	end
+	if biome then
+		biomeStroke.Color = biome.color
+		biomeBubble.BackgroundColor3 = biome.color
+	end
+	refreshRanks()
 
-	infoChip.Text = string.format("📏 ~%s m    🍀 x%.2f    💥 x%.2f", A(state.Height), state.Luck, state.BreakFactor)
-	if (state.FriendBoost or 0) > 0 then
-		infoChip.Text ..= string.format("    👥 +%d%%", math.floor(state.FriendBoost * 100 + 0.5)) -- jugando con amigos (v0.7)
-	end
+	statEffect.Fuerza.Text = "Más lejos" -- ALPHA 1.3: sin metros (era la distancia máxima que ibas a alcanzar)
+	statEffect.Agilidad.Text = string.format("x%.2f", state.RideSpeed or Formulas.RideSpeed(state.Agilidad))
+	statEffect.Dureza.Text = "❤️ " .. tostring(state.MaxHits or Formulas.MaxHits(state.Dureza))
+	heightChip.Text = ""
+	luckChip.Text = "x" .. string.format("%.2f", state.Luck)
+	breakChip.Text = "x" .. string.format("%.2f", state.BreakFactor)
 	currentCooldown = state.Cooldown
 
 	local unlocked = {}
@@ -1591,109 +1417,29 @@ local function render()
 		end
 	end
 	menuDots.Biomas.Visible = canMove
-	menuDots.Diario.Visible = state.DailyReady == true
-	menuDots["Más"].Visible = menuDots.Rebirth.Visible or menuDots.Diario.Visible
 
 	renderPets()
-	if evoPanel.Visible then
-		fillEvoPanel()
-	end
 	renderBiomes(unlocked)
 	renderShop()
 	renderRebirth()
 	renderAuto()
-	renderDaily()
 end
 
--- El servidor solo manda la lista de mascotas cuando cambia; si no viene, conservamos la que ya tenemos.
-local function applySnapshot(snap)
-	if not snap then
-		return
-	end
-	if snap.Pets == nil then
-		if state and state.Pets then
-			snap.Pets = state.Pets
-		else
-			-- Aún no tenemos la lista: pedimos el estado completo.
-			snap = Remotes.GetData:InvokeServer()
-			if not snap then
-				return
-			end
+Remotes.DataUpdated.OnClientEvent:Connect(function(snap)
+	-- El servidor solo manda la lista de criaturas cuando cambia: si no viene, se conserva la anterior
+	if snap and snap.Pets == nil then
+		if not (state and state.Pets) then
+			return -- Fase A: aún no tenemos la lista completa; llega con GetData o con el siguiente cambio
 		end
-	end
-	-- Nivel y XP de las equipadas: llegan en cada envío aunque la lista no cambie
-	if snap.EquippedXP and snap.Pets then
-		for _, owned in ipairs(snap.Pets) do
-			local x = snap.EquippedXP[owned.id]
-			if x then
-				owned.lvl, owned.xp = x[1], x[2]
-			end
-		end
+		snap.Pets = state.Pets
 	end
 	state = snap
-	if not settingsLoaded and snap.Settings then
-		settingsLoaded = true
-		settings.cinematic = snap.Settings.cinematic or settings.cinematic
-		settings.lowFx = snap.Settings.lowFx == true
-		settings.music = snap.Settings.music ~= false
-		settings.sfx = snap.Settings.sfx ~= false
-		paintCine()
-		paintFx()
-		windows.Ajustes.repaintSound()
-	end
 	render()
-end
-
-Remotes.DataUpdated.OnClientEvent:Connect(applySnapshot)
-
--- Anuncio de Míticos y Secretos (de cualquier jugador del servidor)
-Remotes:WaitForChild("Announce").OnClientEvent:Connect(function(data)
-	Efectos.Announce(data)
-end)
-
--- Una mascota equipada sube de nivel
-Remotes:WaitForChild("PetLevelUp").OnClientEvent:Connect(function(ups)
-	for _, u in ipairs(ups) do
-		Efectos.Sound("Nivel", 1 + math.min(u.lvl, 30) / 40, 0.8)
-		if u.canEvolve then
-			Efectos.Banner("🧬 ¡PUEDE EVOLUCIONAR!", u.name .. " · Mascotas ➜ Evolucionar", rgb(80, 230, 200), { hold = 1.6, y = 0.24 })
-			Efectos.Confetti(30)
-			addFeed("🧬 " .. u.name .. " ¡lista para evolucionar!", rgb(80, 230, 200))
-		else
-			addFeed("⬆️ " .. u.name .. " sube a nivel " .. u.lvl, rgb(120, 230, 255))
-		end
-	end
 end)
 
 -- =====================================================================
 -- ANIMACIÓN DEL LANZAMIENTO
 -- =====================================================================
--- Estallido al caer: chispas y un anillo del color de la rareza (pequeño, no tapa la pantalla)
-local function burst(pos, color, breakFactor, tier)
-	local holder = make("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
-		Transparency = 1, Size = Vector3.new(1, 1, 1), Position = pos + Vector3.new(0, 0.5, 0) }, workspace)
-	local sparks = make("ParticleEmitter", {
-		Texture = "rbxasset://textures/particles/sparkles_main.dds", Color = ColorSequence.new(color),
-		LightEmission = 1, Speed = NumberRange.new(10, 22), Lifetime = NumberRange.new(0.4, 0.8),
-		SpreadAngle = Vector2.new(180, 180), Acceleration = Vector3.new(0, -30, 0), Rate = 0,
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) }),
-	}, holder)
-	sparks:Emit(18 + tier * 10)
-	local light = make("PointLight", { Color = color, Range = 14, Brightness = 3, Shadows = false }, holder)
-	TweenService:Create(light, TweenInfo.new(0.6), { Brightness = 0 }):Play()
-	local radius = math.clamp(3 * breakFactor, 3, 12)
-	local ring = make("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
-		Shape = Enum.PartType.Cylinder, Material = Enum.Material.Neon, Color = color, Transparency = 0.2,
-		Size = Vector3.new(0.15, 1, 1), CFrame = CFrame.new(pos + Vector3.new(0, 0.15, 0)) * CFrame.Angles(0, 0, math.rad(90)) }, workspace)
-	TweenService:Create(ring, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(0.15, radius * 2, radius * 2), Transparency = 1 }):Play()
-	task.delay(1.2, function()
-		holder:Destroy()
-		ring:Destroy()
-	end)
-end
-
--- Lanzamiento rápido: el objeto sube y cae unos metros DELANTE de ti (antes caía encima y una explosión tapaba todo)
 local function animateThrow(result)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -1701,114 +1447,55 @@ local function animateThrow(result)
 		return
 	end
 	local visualHeight = math.min(result.height, Config.Throw.VisualMaxStuds)
-	local look = root.CFrame.LookVector
-	look = Vector3.new(look.X, 0, look.Z).Unit
-	local startPos = root.Position + Vector3.new(0, 2, 0) + look * 2
-	local landPos = root.Position - Vector3.new(0, 3, 0) + look * 16
-	local peak = (startPos + landPos) / 2 + Vector3.new(0, visualHeight, 0)
-	local rarity = Config.Rarities[result.pet.rarity]
-	local rarityColor = rarity.color
-	if result.pet.rarity == "Secreto" then
-		rarityColor = rgb(255, 255, 255)
-	end
+	local startPos = root.Position + Vector3.new(0, 3, 0) + root.CFrame.LookVector * 3
+	local groundPos = startPos - Vector3.new(0, 5, 0)
+	local rarityColor = Config.Rarities[result.pet.rarity].color
 
 	local obj = make("Part", {
 		Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2.4, 2),
 		Color = Formulas.GetThrowable(result.throwable).color, Material = Enum.Material.SmoothPlastic,
-		Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = startPos,
+		Anchored = true, CanCollide = false, Position = startPos,
 	}, workspace)
 	-- Brilla con el color de la rareza que va a salir (pista visual antes de romperse)
 	make("Sparkles", { SparkleColor = rarityColor }, obj)
 
-	local upTime = 0.35 + math.min(visualHeight / 150, 1.1)
+	local upTime = 0.4 + math.min(visualHeight / 150, 1.2)
 	local up = TweenService:Create(obj, TweenInfo.new(upTime, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Position = peak })
+		{ Position = startPos + Vector3.new(0, visualHeight, 0) })
 	local down = TweenService:Create(obj, TweenInfo.new(upTime * 0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-		{ Position = landPos + Vector3.new(0, 1, 0) })
+		{ Position = groundPos })
 	up:Play()
 	up.Completed:Wait()
 	down:Play()
 	down.Completed:Wait()
+
+	local boom = Instance.new("Explosion")
+	boom.Position = obj.Position
+	boom.BlastPressure = 0
+	boom.DestroyJointRadiusPercent = 0
+	boom.BlastRadius = math.min(4 * result.breakFactor, 30)
+	boom.Parent = workspace
 	obj:Destroy()
-	burst(landPos, rarityColor, result.breakFactor or 1, rarity.tier)
-end
-
--- Línea del registro lateral para un lanzamiento
-local function throwFeed(result)
-	local pet = Formulas.FindPet(result.pet.name)
-	local rarity = Config.Rarities[result.pet.rarity]
-	local hex = result.pet.rarity == "Secreto" and "FFFFFF" or rarity.color:ToHex()
-	local msg = string.format("%s <font color='#%s'>%s</font> · 💰%s", pet and pet.icon or "❔", hex, result.pet.name,
-		A(result.coins))
-	if result.newRecord then
-		msg ..= " · 🏆"
-	end
-	if result.sold then
-		msg ..= " · <font color='#FF9A5A'>vendida</font>"
-	elseif result.replaced then
-		msg ..= " · <font color='#FF9A5A'>sustituye</font>"
-	end
-	addFeed(msg, rarity.color)
-end
-
--- Celebraciones comunes a los dos tipos de lanzamiento: monedas volando, récord y bioma nuevo
-local lastRecordBanner = 0
-local function celebrate(result, tier)
-	local cam = workspace.CurrentCamera
-	local from = cam and Vector2.new(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * 0.62) or Vector2.new(640, 440)
-	local n = math.clamp(math.floor(math.log10(result.coins + 1) * 3) + 2, 3, 12)
-	Efectos.FlyCoins(from, coinsText.Parent, n)
-	for _, id in ipairs(result.newUnlocks) do
-		local biome = Formulas.GetBiome(id)
-		Efectos.Confetti(90)
-		Efectos.Sound("Record", 1, 1)
-		Efectos.Banner("🔓 ¡NUEVO BIOMA!", (biome and biome.icon or "") .. " " .. (id == "Volcan" and "Volcán" or id),
-			rgb(60, 200, 255), { rays = true, hold = 2.2 })
-	end
-	if result.newRecord and #result.newUnlocks == 0 and tier < 3 and not result.auto and os.clock() - lastRecordBanner > 8 then
-		lastRecordBanner = os.clock()
-		Efectos.Sound("Record", 1.2, 0.6)
-		Efectos.Confetti(25)
-		Efectos.Banner("🏆 ¡NUEVO RÉCORD!", A(result.height) .. " m", Theme.Gold, { hold = 1.2, y = 0.24 })
-	end
-	if result.newRecord then
-		Efectos.Punch(goalBar:FindFirstChildOfClass("TextLabel"), 1.25)
-	end
 end
 
 local function handleResult(result)
 	nextThrowAt = os.clock() + result.cooldown
 	currentCooldown = result.cooldown
-	local tier = Config.Rarities[result.pet.rarity].tier
-	local useCinematic = not result.auto
-		and (settings.cinematic == "Siempre" or (settings.cinematic == "Raras" and tier >= 2))
-	if useCinematic then
-		-- Cinemática completa del vacío + anuncio de la mascota
+	if result.auto then
+		-- Auto-Lanzar: versión rápida (si no, la cinemática se repetiría sin parar)
+		animateThrow(result)
+		showPetCard(result)
+	else
+		-- Lanzamiento a mano: cinemática completa del vacío + anuncio de la mascota
 		local ok, err = pcall(Cinematic.Play, result, gui)
 		if not ok then
 			warn("[Cinemática] " .. tostring(err))
-			Lighting:SetAttribute("Cinematica", nil)
+			gui.Enabled = true
 			workspace.CurrentCamera.CameraType = Enum.CameraType.Custom
-			showPetCard(result)
-		end
-		gui.Enabled = not hudHidden
-		throwFeed(result)
-		celebrate(result, tier)
-	else
-		-- Versión rápida: no te saca de la granja. Solo Legendario o mejor saca la tarjeta grande.
-		task.spawn(animateThrow, result)
-		task.wait(0.5)
-		throwFeed(result)
-		if not result.auto or tier >= 2 then
-			Efectos.Rarity(result.pet.rarity, result.pet.name)
-		end
-		celebrate(result, tier)
-		if tier >= 3 then
 			showPetCard(result)
 		end
 	end
 end
-
 
 local function tryThrow()
 	if throwing or os.clock() < nextThrowAt then
@@ -1824,9 +1511,7 @@ end
 
 throwBtn.Activated:Connect(tryThrow)
 UserInputService.InputBegan:Connect(function(input, processed)
-	if not processed and input.KeyCode == Enum.KeyCode.F then
-		task.spawn(tryThrow)
-	end
+	-- (Tecla F desactivada: el lanzamiento se hace pisando el borde del pasillo)
 end)
 if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
 	hint.Text = "Toca para lanzar"
@@ -1839,6 +1524,19 @@ end)
 -- =====================================================================
 -- BUCLES: cooldown del botón + aviso de zona de entrenamiento
 -- =====================================================================
+task.spawn(function()
+	while true do
+		local left = nextThrowAt - os.clock()
+		if left > 0 then
+			cdOverlay.Size = UDim2.fromScale(math.clamp(left / currentCooldown, 0, 1), 1)
+			throwLabel.Text = string.format("⏳ %.1fs", left)
+		else
+			cdOverlay.Size = UDim2.fromScale(0, 1)
+			throwLabel.Text = "🚀 LANZAR"
+		end
+		task.wait(0.05)
+	end
+end)
 
 -- =====================================================================
 -- ENTRENAMIENTO EN LA GRANJA
@@ -1851,7 +1549,6 @@ local LeaveActivity = Remotes:WaitForChild("LeaveActivity")
 local CLICK_COOLDOWN = Config.TrainCooldown + 0.02 -- un pelín más que el servidor para no perder clics
 local lastClick = 0
 local lastWarn = 0
-local trainCombo = 0
 
 local function currentModel()
 	local name = player:GetAttribute("Activity")
@@ -1867,13 +1564,14 @@ end
 local function trainingContext()
 	local model = currentModel()
 	if model then
-		return model:GetAttribute("Stat"), Config.Training.EquipmentMult, model
+		local st = model:GetAttribute("Stat")
+		return st, Config.Training.EquipmentMult * Config.MaquinaMult(player:GetAttribute("Maquina" .. tostring(st)) or 1), model
 	end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if root then
-		local stat, zoneName, zoneMult = Formulas.ZoneAt(root.Position)
+		local stat = Formulas.ZoneAt(root.Position)
 		if stat then
-			return stat, zoneMult or 1, nil, zoneName -- en las islas la zona multiplica (v0.7)
+			return stat, 1, nil
 		end
 	end
 	return nil, 0, nil
@@ -1905,10 +1603,129 @@ local function floatGain(statName, amount, screenPos)
 	end)
 end
 
--- ---------- Animaciones de los ejercicios ----------
--- Ahora las hace el LocalScript "Ejercicios" moviendo el esqueleto del personaje (y las máquinas).
--- Aquí solo avisamos de cada repetición propia con el atributo local "RepLocal".
+-- ---------- Animación de cada repetición en el aparato (solo visual, local) ----------
+local original = {} -- [part] = CFrame original (para que los tweens no se desplacen)
+local function baseCF(part)
+	original[part] = original[part] or part.CFrame
+	return original[part]
+end
+
+local function pulse(part, offsetCF, time)
+	local o = baseCF(part)
+	local t = TweenService:Create(part, TweenInfo.new(time or 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out,
+		0, true), { CFrame = o * offsetCF })
+	t:Play()
+end
+
+local function partsNamed(model, name)
+	local list = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d.Name == name then
+			table.insert(list, d)
+		end
+	end
+	return list
+end
+
+local splashEmitter = nil
+local rootTween = nil -- un solo movimiento a la vez: los clics rápidos ya no desplazan al personaje del aparato
+local Poses = require(script.Parent:WaitForChild("PosesMaquinas")) -- banca, sentadilla y cinta animadas de verdad
+-- Remaster F5: estados visuales de cada máquina (reposo, activación, uso, serie, recompensa, desactivación)
+local okMV, MaquinasVivas = pcall(require, script.Parent:WaitForChild("MaquinasVivas", 10))
+if not okMV then
+	MaquinasVivas = nil
+end
+local function doRep(model)
+	-- Remaster F5: con las poses nuevas el cuerpo lo mueve PosesMaquinas; aquí solo se mueven las piezas del aparato
+	local posed = false
+	if Poses.Active() and Poses.Rep() then
+		if not Poses.EsNueva() then
+			return
+		end
+		posed = true
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local spot = model:FindFirstChild("Spot")
+	if not (root and spot) then
+		return
+	end
+	local function rootTo(offset, time)
+		if posed then
+			return
+		end
+		if rootTween then
+			rootTween:Cancel()
+		end
+		root.CFrame = spot.CFrame -- siempre desde la posición del aparato (antes se iba acumulando el desvío)
+		rootTween = TweenService:Create(root, TweenInfo.new(time or 0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out,
+			0, true), { CFrame = spot.CFrame * offset })
+		rootTween:Play()
+	end
+	local kind = model:GetAttribute("Rep")
+	if kind == "bob" then -- dominada: subes y bajas
+		rootTo(CFrame.new(0, 1.4, 0), 0.14)
+	elseif kind == "barbell" then -- press: la barra sube y baja
+		for _, b in ipairs(partsNamed(model, "Barra")) do
+			pulse(b, CFrame.new(0, 1.3, 0), 0.14)
+		end
+	elseif kind == "tire" then -- neumático: se levanta un poco
+		for _, b in ipairs(partsNamed(model, "Neumatico")) do
+			local o = baseCF(b)
+			local t = TweenService:Create(b, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true),
+				{ CFrame = CFrame.new(o.Position + Vector3.new(0, 1.6, 0)) * (o - o.Position) * CFrame.Angles(0, 0, math.rad(12)) })
+			t:Play()
+		end
+		rootTo(CFrame.new(0, 0.6, -0.6), 0.16)
+	elseif kind == "step" then -- cinta / escalera: zancada rápida
+		rootTo(CFrame.new(0, 0.45, 0), 0.08)
+	elseif kind == "breathe" then -- yoga / roca: respiración lenta
+		rootTo(CFrame.new(0, 0.35, 0), 0.25)
+	elseif kind == "splash" then -- cascada: salpicón de agua
+		if not (splashEmitter and splashEmitter.Parent == spot) then
+			splashEmitter = Instance.new("ParticleEmitter")
+			splashEmitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			splashEmitter.Color = ColorSequence.new(rgb(180, 230, 255))
+			splashEmitter.Size = NumberSequence.new(0.6, 0)
+			splashEmitter.Speed = NumberRange.new(6, 12)
+			splashEmitter.SpreadAngle = Vector2.new(60, 60)
+			splashEmitter.Lifetime = NumberRange.new(0.4, 0.7)
+			splashEmitter.Acceleration = Vector3.new(0, -30, 0)
+			splashEmitter.Rate = 0
+			splashEmitter.Parent = spot
+		end
+		splashEmitter:Emit(14)
+		rootTo(CFrame.new(0, -0.25, 0), 0.1)
+	elseif kind == "stick" then -- el Maestro te da con el bastón en el abdomen
+		for _, b in ipairs(partsNamed(model, "Baston")) do
+			pulse(b, CFrame.new(0, 0, -0.9) * CFrame.Angles(math.rad(-25), 0, 0), 0.1)
+		end
+		task.delay(0.08, function()
+			if root.Parent then
+				rootTo(CFrame.new(0, 0, 0.5), 0.08) -- encajas el golpe
+			end
+		end)
+	elseif kind == "wobble" then -- tronco de golpes: se tambalea
+		for _, b in ipairs(partsNamed(model, "Tronco")) do
+			pulse(b, CFrame.Angles(math.rad(7), 0, 0), 0.12)
+		end
+		rootTo(CFrame.new(0, 0, -0.5), 0.08)
+	end
+end
+
+-- ---------- Animación en bucle mientras estás en el aparato ----------
+local ANIM_FOLDERS = { run = "run", climb = "climb", sit = "sit", idle = "idle" }
+local activeTrack = nil
+
 local function stopActivityVisuals()
+	if rootTween then
+		rootTween:Cancel()
+		rootTween = nil
+	end
+	Poses.Stop()
+	if activeTrack then
+		activeTrack:Stop(0.2)
+		activeTrack = nil
+	end
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.AutoRotate = true
@@ -1916,9 +1733,36 @@ local function stopActivityVisuals()
 end
 
 local function startActivityVisuals(model)
-	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.AutoRotate = false
+	stopActivityVisuals()
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local animator = hum and hum:FindFirstChildOfClass("Animator")
+	if not animator then
+		return
+	end
+	hum.AutoRotate = false
+	-- Banca y sentadilla: pose hecha por código (PosesMaquinas). Si el avatar es R6 se usa la animación de siempre.
+	if (model:GetAttribute("Anim") == "pose" or Poses.SupportsNueva(model)) and Poses.Start(model) then
+		return
+	end
+	-- Reutiliza las animaciones por defecto de Roblox (script "Animate" del personaje): valen para R6 y R15
+	local folderName = ANIM_FOLDERS[model:GetAttribute("Anim")] or "idle"
+	local animate = char:FindFirstChild("Animate")
+	local folder = animate and animate:FindFirstChild(folderName)
+	local anim = folder and folder:FindFirstChildOfClass("Animation")
+	if anim then
+		local ok, track = pcall(function()
+			return animator:LoadAnimation(anim)
+		end)
+		if ok and track then
+			track.Looped = true
+			track.Priority = Enum.AnimationPriority.Action
+			track:Play(0.2)
+			activeTrack = track
+		end
+	end
+	if model:GetAttribute("Rep") == "cinta" then
+		Poses.Start(model, activeTrack) -- la cinta acelera con cada clic
 	end
 end
 
@@ -1944,21 +1788,33 @@ leaveBtn.Activated:Connect(leave)
 player:GetAttributeChangedSignal("Activity"):Connect(function()
 	local model = currentModel()
 	leaveBtn.Visible = model ~= nil
+	if MaquinasVivas then
+		if model then
+			pcall(MaquinasVivas.Activar, model)
+		else
+			pcall(MaquinasVivas.Desactivar)
+		end
+	end
 	if model then
 		startActivityVisuals(model)
-		showToast("✅ " .. tostring(model:GetAttribute("Label")) .. ": ¡haz clic para entrenar x"
-			.. tostring(Config.Training.EquipmentMult) .. "!", Theme.Stats[model:GetAttribute("Stat")].a)
+		local st = model:GetAttribute("Stat")
+		local r = player:GetAttribute("Maquina" .. tostring(st)) or 1
+		local rango = Config.Maquinas.Rangos[r]
+		showToast("✅ " .. tostring(model:GetAttribute("Label")) .. " de " .. rango.nombre .. ": ¡clic para entrenar x"
+			.. fmtGain(Config.Training.EquipmentMult * Config.MaquinaMult(r)) .. "!", Theme.Stats[st].a)
 	else
 		stopActivityVisuals()
 	end
 end)
 player.CharacterAdded:Connect(function()
+	Poses.Stop()
+	activeTrack = nil
 	leaveBtn.Visible = false
 end)
 
 -- ---------- Entrenar ----------
 tryTrain = function(wantedStat, screenPos)
-	if Lighting:GetAttribute("Cinematica") then
+	if not gui.Enabled then
 		return -- durante la cinemática no se entrena
 	end
 	local now = os.clock()
@@ -1971,11 +1827,6 @@ tryTrain = function(wantedStat, screenPos)
 			lastWarn = now
 			if wantedStat then
 				local z = Config.Zones[wantedStat]
-				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-				local mundo = root and Formulas.MundoAt(root.Position)
-				if mundo then
-					z = Config.Mundos[mundo].zones[wantedStat]
-				end
 				showToast("📍 Ve a " .. z.name .. " para entrenar " .. wantedStat, Theme.Stats[wantedStat].a)
 			else
 				showToast("📍 Entra en una zona de entrenamiento para farmear", Theme.Gold)
@@ -1983,18 +1834,20 @@ tryTrain = function(wantedStat, screenPos)
 		end
 		return
 	end
-	-- Combo: clics seguidos (menos de 0,8 s entre uno y otro)
-	trainCombo = (now - lastClick < 0.8) and trainCombo + 1 or 1
 	lastClick = now
 	Remotes.Train:FireServer(stat)
-	Efectos.Punch(statValue[stat], 1.15, 0.2)
-	if trainCombo % 25 == 0 then
-		Efectos.Combo(trainCombo, Efectos.ScreenPos(statCards[stat]) + Vector2.new(170, 0), Theme.Stats[stat].a)
-	end
 	local mult = (state and state.TrainMult) or 1
 	floatGain(stat, Config.Training.ClickGain * Config.Stats[stat].base * mult * bonus, screenPos)
 	if model then
-		player:SetAttribute("RepLocal", (player:GetAttribute("RepLocal") or 0) + 1) -- lo anima el script Ejercicios
+		doRep(model)
+		if MaquinasVivas then
+			pcall(MaquinasVivas.Rep, model, stat)
+		end
+	end
+	-- 17.10 VFX: efecto propio de cada stat en cada repetición (ReplicatedStorage.Modules.VFXJuego)
+	local okJ, VFXJuego = pcall(require, ReplicatedStorage:WaitForChild("Modules"):WaitForChild("VFXJuego"))
+	if okJ and VFXJuego and VFXJuego.Entreno then
+		pcall(VFXJuego.Entreno, stat, model)
 	end
 end
 
@@ -2027,27 +1880,14 @@ end)
 -- BUCLES: cooldown del botón + aviso de zona / aparato
 -- =====================================================================
 task.spawn(function()
-	local cooling, lastShine = false, 0
 	while true do
 		local left = nextThrowAt - os.clock()
 		if left > 0 then
-			cooling = true
 			cdOverlay.Size = UDim2.fromScale(math.clamp(left / currentCooldown, 0, 1), 1)
 			throwLabel.Text = string.format("⏳ %.1fs", left)
 		else
 			cdOverlay.Size = UDim2.fromScale(0, 1)
 			throwLabel.Text = "🚀 LANZAR"
-			if cooling then
-				-- Acaba de recargarse: pequeño "pop" para que apetezca pulsar
-				cooling = false
-				Efectos.Punch(throwLabel, 1.2, 0.3)
-				lastShine = 0
-			end
-			if os.clock() - lastShine > 2.4 then
-				lastShine = os.clock()
-				throwShine.Position = UDim2.new(-0.2, 0, 0.5, 0)
-				TweenService:Create(throwShine, TweenInfo.new(0.55, Enum.EasingStyle.Quad), { Position = UDim2.new(1.2, 0, 0.5, 0) }):Play()
-			end
 		end
 		task.wait(0.05)
 	end
@@ -2055,7 +1895,7 @@ end)
 
 task.spawn(function()
 	while true do
-		local stat, bonus, model, zoneName = trainingContext()
+		local stat, bonus, model = trainingContext()
 		local msg, color = nil, nil
 		if stat then
 			local st = Theme.Stats[stat]
@@ -2063,51 +1903,107 @@ task.spawn(function()
 			if model then
 				msg = string.format("%s %s · x%s por clic", st.icon, tostring(model:GetAttribute("Label")), tostring(bonus))
 			else
-				msg = string.format("%s %s · clic = +%s %s%s", st.icon, zoneName or Config.Zones[stat].name,
-					fmtGain(Config.Training.ClickGain * ((state and state.TrainMult) or 1) * bonus), stat,
-					bonus > 1 and ("  (zona x" .. tostring(bonus) .. ")") or "")
+				msg = string.format("%s %s · clic = +%s %s", st.icon, Config.Zones[stat].name,
+					fmtGain(Config.Training.ClickGain * ((state and state.TrainMult) or 1)), stat)
 			end
 		end
-		zoneToast.Visible = msg ~= nil and not leaveBtn.Visible
+		zoneToast.Visible = msg ~= nil and not leaveBtn.Visible and not player:GetAttribute("TarjetaInteraccion") -- nunca dos avisos del mismo sitio
 		if msg then
 			zoneText.Text = msg
 			zoneToast.BackgroundColor3 = color
 		end
-		-- La tarjeta de la stat que estás entrenando se agranda y brilla; las demás se quedan finas
+		-- La tarjeta de la stat que estás entrenando brilla
 		for name, s in pairs(statStroke) do
-			local active = name == stat
-			s.Color = active and Theme.Gold or Theme.Outline
-			s.Thickness = active and 4 or 3
-			local card = statCards[name]
-			local h = active and 66 or 46
-			if card.Size.Y.Offset ~= h then
-				TweenService:Create(card, TweenInfo.new(0.25, Enum.EasingStyle.Back), { Size = UDim2.fromOffset(active and 222 or 210, h),
-					BackgroundTransparency = active and 0.02 or 0.4 }):Play()
+			if name == stat then
+				s.Color = Theme.Gold
+				s.Thickness = 4
+			else
+				s.Color = Theme.Stats[name].a:Lerp(Theme.Outline, 0.55)
+				s.Thickness = 2
 			end
-			statRate[name].Visible = active
 		end
 		task.wait(0.2)
 	end
 end)
 
 -- =====================================================================
--- MAPA POR ZONAS: puestos del Mercado y avisos del servidor
+-- MAPA: puestos del Mercado y avisos del servidor
 -- =====================================================================
--- Los puestos del Mercado (y el poste de aforo de tu granja) llevan en su ProximityPrompt el atributo
--- OpenWindow con el nombre de la ventana que abren ("Tienda", "Rebirth", "Auto", "Biomas", "Mascotas").
-game:GetService("ProximityPromptService").PromptTriggered:Connect(function(prompt)
+-- Los puestos del Mercado llevan en su ProximityPrompt el atributo OpenWindow con el nombre de la ventana.
+-- ⛏️ Mejorar la máquina EN la propia máquina: cartel con su rango encima y botón [R] "Mejorar" al acercarte
+local machinePrompts = {} -- { prompt, sign, stat }
+local MAIN_MACHINE = { "^Fuerza_PressBanca", "^Dureza_Sentadilla", "^Agilidad_Cinta" }
+local function refreshMachineSigns()
+	for _, mp in ipairs(machinePrompts) do
+		local n = machineRank(mp.stat)
+		local R = Config.Maquinas.Rangos
+		local cur, nxt = R[n], R[n + 1]
+		mp.prompt.ObjectText = string.upper(cur.nombre) .. "  ·  " .. multText(n)
+		if nxt then
+			mp.prompt.ActionText = "⛏️ Mejorar a " .. nxt.nombre .. " (💰 " .. A(Config.MaquinaCoste(n + 1)) .. ")"
+		else
+			mp.prompt.ActionText = "💎 Rango máximo"
+		end
+	end
+end
+local function hookMachine(m)
+	local stat = m:GetAttribute("Stat")
+	local spot = m:FindFirstChild("Spot")
+	if not (stat and spot and Config.Stats[stat]) then
+		return
+	end
+	local main = false
+	for _, pat in ipairs(MAIN_MACHINE) do
+		if string.find(m.Name, pat) then
+			main = true
+		end
+	end
+	if not main then
+		return
+	end
+	local anchor = make("Part", { Name = "MejoraAnchor", Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+		Transparency = 1, Size = Vector3.one, CFrame = CFrame.new(m:GetPivot().Position) }, m)
+	local pr = make("ProximityPrompt", { KeyboardKeyCode = Enum.KeyCode.R, GamepadKeyCode = Enum.KeyCode.ButtonY, HoldDuration = 0,
+		MaxActivationDistance = 14, RequiresLineOfSight = false, UIOffset = Vector2.new(0, 70), Style = Enum.ProximityPromptStyle.Default },
+		anchor)
+	pr:SetAttribute("MejorarStat", stat)
+	table.insert(machinePrompts, { prompt = pr, stat = stat })
+end
+task.spawn(function()
+	local map = workspace:WaitForChild("Map", 60)
+	local eq = map and map:WaitForChild("Equipment", 60)
+	if not eq then
+		return
+	end
+	task.wait(1) -- deja que Maquinas3D termine de montar los aparatos
+	for _, m in ipairs(eq:GetChildren()) do
+		pcall(hookMachine, m)
+	end
+	refreshMachineSigns()
+end)
+for _, st in ipairs({ "Fuerza", "Agilidad", "Dureza" }) do
+	player:GetAttributeChangedSignal("Maquina" .. st):Connect(refreshMachineSigns)
+end
+refreshMachineSignsRef = refreshMachineSigns
+
+ProximityPromptService.PromptTriggered:Connect(function(prompt)
+	local mejorar = prompt:GetAttribute("MejorarStat")
+	if mejorar then
+		openUpgrade(mejorar)
+		return
+	end
 	local windowName = prompt:GetAttribute("OpenWindow")
 	if windowName and windows[windowName] and currentWindow ~= windowName then
 		openWindow(windowName)
 	end
 end)
-task.spawn(function()
-	local notify = Remotes:WaitForChild("Notify", 30)
-	if notify then
-		notify.OnClientEvent:Connect(function(msg)
-			showToast(msg, Theme.Gold)
-		end)
+player:GetAttributeChangedSignal("BiomaVisual"):Connect(function()
+	if state then
+		render()
 	end
+end)
+Remotes:WaitForChild("Notify").OnClientEvent:Connect(function(msg)
+	showToast(msg, rgb(90, 200, 110))
 end)
 
 -- =====================================================================
@@ -2118,4 +2014,5 @@ while not workspace.CurrentCamera do
 end
 updateScale()
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
-applySnapshot(Remotes.GetData:InvokeServer())
+state = Remotes.GetData:InvokeServer()
+render()

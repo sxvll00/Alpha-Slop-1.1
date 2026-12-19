@@ -17,6 +17,8 @@ local SoundService = game:GetService("SoundService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local A = Config.Ambiente
+local Biomas = require(ReplicatedStorage:WaitForChild("BiomasVisuales")) -- ALPHA 1.3: cielo, luz y clima del bioma que has elegido (solo en tu pantalla)
+local jugador = Players.LocalPlayer
 
 local function rgb(r, g, b)
 	return Color3.fromRGB(r, g, b)
@@ -101,17 +103,19 @@ end
 -- =====================================================================
 -- TIEMPO
 -- =====================================================================
+-- 🎄 ALPHA 1.4: invierno. 'rain' ahora es la cantidad de NIEVE (siempre nieva un poco). Lluvia = nevada,
+-- Tormenta = ventisca (sin relámpagos). Los nombres no cambian porque Config.Ambiente.Weights los usa.
 local WEATHER = {
-	Despejado = { icon = "☀️", cover = 0.35, cloudDensity = 0.25, cloudColor = rgb(255, 255, 255), atmDensity = 0.27,
-		haze = 1.2, light = 1, rain = 0, sat = 0.12, wind = 3 },
+	Despejado = { icon = "❄️", cover = 0.35, cloudDensity = 0.25, cloudColor = rgb(255, 255, 255), atmDensity = 0.27,
+		haze = 1.2, light = 1, rain = 0.25, sat = 0.05, wind = 3 },
 	Nublado   = { icon = "☁️", cover = 0.78, cloudDensity = 0.55, cloudColor = rgb(225, 228, 235), atmDensity = 0.33,
-		haze = 2, light = 0.78, rain = 0, sat = 0.02, wind = 6 },
-	Lluvia    = { icon = "🌧️", cover = 0.92, cloudDensity = 0.8, cloudColor = rgb(160, 165, 178), atmDensity = 0.4,
+		haze = 2, light = 0.78, rain = 0.45, sat = 0.02, wind = 6 },
+	Lluvia    = { icon = "🌨️", cover = 0.92, cloudDensity = 0.8, cloudColor = rgb(160, 165, 178), atmDensity = 0.4,
 		haze = 3, light = 0.58, rain = 0.7, sat = -0.08, wind = 10 },
-	Tormenta  = { icon = "⛈️", cover = 0.97, cloudDensity = 0.95, cloudColor = rgb(105, 108, 122), atmDensity = 0.45,
+	Tormenta  = { icon = "🌬️", cover = 0.97, cloudDensity = 0.95, cloudColor = rgb(105, 108, 122), atmDensity = 0.45,
 		haze = 3.5, light = 0.45, rain = 1, sat = -0.15, wind = 18 },
 	Niebla    = { icon = "🌫️", cover = 0.6, cloudDensity = 0.4, cloudColor = rgb(235, 235, 240), atmDensity = 0.58,
-		haze = 7, light = 0.8, rain = 0, sat = -0.05, wind = 2 },
+		haze = 7, light = 0.8, rain = 0.3, sat = -0.05, wind = 2 },
 }
 local ORDER = { "Despejado", "Nublado", "Lluvia", "Tormenta", "Niebla" }
 
@@ -150,6 +154,77 @@ end
 -- =====================================================================
 -- LLUVIA (sigue a la cámara)
 -- =====================================================================
+-- =====================================================================
+-- 🌍 BIOMA DEL JUGADOR (ALPHA 1.3). El atributo BiomaVisual del jugador se pone en este cliente y no se replica.
+-- =====================================================================
+local ICONO_SIN_NIEVE = { Despejado = "☀️", Nublado = "☁️", Lluvia = "🌧️", Tormenta = "⛈️", Niebla = "🌫️" }
+local bioma, biomaPuesto = Biomas.ORIGINAL, nil
+local PROPS_COPOS = { "Texture", "Color", "LightEmission", "LightInfluence", "Transparency", "Size", "Squash", "Speed", "Lifetime", "Acceleration", "Drag",
+	"EmissionDirection", "Orientation", "Rotation", "RotSpeed" }
+local coposBase = nil -- cómo eran los copos de nieve, para volver a la Tundra
+
+local function pasoBioma(emisor)
+	local id = jugador:GetAttribute("BiomaVisual") or "Tundra"
+	if id == biomaPuesto then
+		return
+	end
+	biomaPuesto = id
+	bioma = Biomas.Get(id)
+	if not coposBase then
+		coposBase = {}
+		for _, p in ipairs(PROPS_COPOS) do
+			coposBase[p] = emisor[p]
+		end
+	end
+	for p, v in pairs(coposBase) do
+		emisor[p] = v
+	end
+	emisor:Clear()
+	local c = bioma.clima
+	if not c then
+		return
+	end
+	if typeof(c.color) == "table" then
+		local ks = {}
+		for i, col in ipairs(c.color) do
+			ks[i] = ColorSequenceKeypoint.new((i - 1) / (#c.color - 1), col)
+		end
+		emisor.Color = ColorSequence.new(ks)
+	else
+		emisor.Color = ColorSequence.new(c.color)
+	end
+	emisor.Texture = c.tex
+	emisor.LightEmission = c.emision
+	emisor.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, c.transp),
+		NumberSequenceKeypoint.new(0.8, c.transp), NumberSequenceKeypoint.new(1, 1) })
+	emisor.Size = NumberSequence.new(c.tam[1], c.tam[2])
+	emisor.Squash = NumberSequence.new(c.estira or 0)
+	emisor.Speed = NumberRange.new(c.vel[1], c.vel[2])
+	emisor.Lifetime = NumberRange.new(c.vida[1], c.vida[2])
+	emisor.Acceleration = c.acel
+	emisor.EmissionDirection = c.arriba and Enum.NormalId.Top or Enum.NormalId.Bottom
+	if c.lluvia then
+		emisor.Orientation = Enum.ParticleOrientation.VelocityParallel
+		emisor.Rotation, emisor.RotSpeed, emisor.Drag = NumberRange.new(0), NumberRange.new(0), 0
+	end
+end
+
+-- Encima del cielo normal (hora y tiempo del servidor): color del aire, bruma, nubes y luz del bioma
+local function aplicarBioma(day, night)
+	if bioma.nieve then
+		return
+	end
+	local b = bioma
+	atmosphere.Color = atmosphere.Color:Lerp(b.aire, 0.4 + 0.35 * day)
+	atmosphere.Decay = atmosphere.Decay:Lerp(b.aire:Lerp(rgb(0, 0, 0), 0.45), 0.5)
+	atmosphere.Haze += b.bruma
+	clouds.Color = clouds.Color:Lerp(b.nube, 0.3 + 0.5 * day)
+	Lighting.Brightness *= b.luz
+	Lighting.OutdoorAmbient = Lighting.OutdoorAmbient:Lerp(b.aire, 0.22)
+	cc.Saturation += b.sat
+	cc.TintColor = cc.TintColor:Lerp(b.tinte, 0.75)
+end
+
 local rainPart = Instance.new("Part")
 rainPart.Name = "Lluvia"
 rainPart.Anchored = true
@@ -158,22 +233,26 @@ rainPart.CanQuery = false
 rainPart.CanTouch = false
 rainPart.CastShadow = false
 rainPart.Transparency = 1
-rainPart.Size = Vector3.new(70, 1, 70) -- zona pequeña alrededor de la cámara = lluvia densa
+rainPart.Size = Vector3.new(150, 1, 150) -- ❄️ nieve: zona amplia alrededor de la cámara
 rainPart.Parent = workspace
 
 local rain = Instance.new("ParticleEmitter")
 rain.Name = "Gotas"
 rain.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-rain.Color = ColorSequence.new(rgb(200, 215, 235))
-rain.LightEmission = 0.35
-rain.LightInfluence = 0.4 -- que se vea también al atardecer y de noche
-rain.Transparency = NumberSequence.new(0.25)
-rain.Size = NumberSequence.new(0.3)
-rain.Squash = NumberSequence.new(-2.5) -- negativo = gotas alargadas en la dirección de caída (probado en Studio)
-rain.Orientation = Enum.ParticleOrientation.VelocityParallel
+-- ❄️ copos de nieve: lentos, que bailan con el viento
+rain.Color = ColorSequence.new(rgb(250, 252, 255))
+rain.LightEmission = 0.5
+rain.LightInfluence = 0.3 -- que se vea también de noche
+rain.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.1, 0.15), NumberSequenceKeypoint.new(0.85, 0.2), NumberSequenceKeypoint.new(1, 1) })
+rain.Size = NumberSequence.new(0.32, 0.22)
+rain.Orientation = Enum.ParticleOrientation.FacingCamera
 rain.EmissionDirection = Enum.NormalId.Bottom
-rain.Speed = NumberRange.new(85, 100)
-rain.Lifetime = NumberRange.new(0.55, 0.75)
+rain.Speed = NumberRange.new(5, 8)
+rain.Lifetime = NumberRange.new(7, 9)
+rain.Rotation = NumberRange.new(0, 360)
+rain.RotSpeed = NumberRange.new(-60, 60)
+rain.Acceleration = Vector3.new(1.2, -0.5, 0.5)
+rain.Drag = 0.3
 rain.Shape = Enum.ParticleEmitterShape.Box
 rain.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
 rain.Rate = 0
@@ -192,8 +271,12 @@ local function makeSound(id, looped)
 end
 local rainSound = makeSound(A.RainSoundId, true)
 local thunderSound = makeSound(A.ThunderSoundId, false)
+local birdsSound = makeSound(A.BirdsSoundId, true) -- P4: ambiente de pájaros (de día y sin lluvia)
 if rainSound then
 	rainSound:Play()
+end
+if birdsSound then
+	birdsSound:Play()
 end
 
 -- =====================================================================
@@ -215,9 +298,18 @@ local function scanLights()
 	end
 end
 task.spawn(function()
-	workspace:WaitForChild("Map", 30)
+	local map = workspace:WaitForChild("Map", 30)
 	task.wait(1)
 	scanLights()
+	-- Academia F12: las luces que se añaden después (focos de la Academia, replicación tardía) también cuentan
+	if map then
+		map.DescendantAdded:Connect(function(d)
+			if (d:IsA("Light") and d.Name == "LuzNoche") or (d:IsA("BasePart") and d.Name == "Bombilla") then
+				table.insert(nightLights, d)
+				lightsOn = nil -- que el siguiente repaso las ponga como toca
+			end
+		end)
+	end
 end)
 workspace.ChildAdded:Connect(function(c)
 	if c.Name == "Map" then
@@ -228,13 +320,14 @@ end)
 
 local lightsOn = nil
 local function setLights(on)
-	if on == lightsOn then
-		return
-	end
+	-- 17.15: las luces se repasan siempre (10 veces/s) porque VFXController puede apagar las lejanas (atributo VFXOff)
+	local cambia = on ~= lightsOn
 	lightsOn = on
 	for _, l in ipairs(nightLights) do
 		if l:IsA("Light") then
-			l.Enabled = on
+			l.Enabled = on and not l:GetAttribute("VFXOff")
+		elseif not cambia then
+			continue
 		elseif l:IsA("BasePart") then
 			l.Material = on and Enum.Material.Neon or Enum.Material.Glass
 			l.Color = on and rgb(255, 210, 140) or rgb(200, 200, 190)
@@ -273,7 +366,7 @@ end
 local function applyCinematicLook()
 	atmosphere.Density = 0.35
 	atmosphere.Offset = 0
-	atmosphere.Color = rgb(60, 45, 110)
+	atmosphere.Color = bioma.nieve and rgb(60, 45, 110) or rgb(60, 45, 110):Lerp(bioma.aire, 0.45)
 	atmosphere.Decay = rgb(25, 15, 55)
 	atmosphere.Glare = 0
 	atmosphere.Haze = 1
@@ -281,7 +374,7 @@ local function applyCinematicLook()
 	rain.Rate = 0
 	sunRays.Intensity = 0
 	cc.Brightness = 0
-	cc.TintColor = rgb(225, 215, 255)
+	cc.TintColor = bioma.nieve and rgb(225, 215, 255) or rgb(225, 215, 255):Lerp(bioma.tinte, 0.6)
 end
 
 -- =====================================================================
@@ -289,21 +382,21 @@ end
 -- =====================================================================
 local camera = workspace.CurrentCamera
 local acc = 0
-local lastGravity = workspace.Gravity
-local noClouds = false
 RunService.RenderStepped:Connect(function(dt)
 	if Lighting:GetAttribute("Cinematica") then
 		applyCinematicLook()
 		return
 	end
-	clouds.Enabled = not noClouds
+	clouds.Enabled = true
 	camera = workspace.CurrentCamera
 
 	-- La lluvia sigue a la cámara cada frame (para que no se note el borde)
-	local low = Lighting:GetAttribute("EfectosBajos") == true
+	-- 17.15: la calidad de efectos (VFXController) decide bloom, rayos y lluvia; el modo rendimiento la pone en LOW
+	local calidad = Lighting:GetAttribute("CalidadVFX")
+	local low = Lighting:GetAttribute("EfectosBajos") == true or calidad == "LOW"
 	if camera then
 		local cp = camera.CFrame.Position
-		rainPart.CFrame = CFrame.new(cp.X, cp.Y + 45, cp.Z) + camera.CFrame.LookVector * Vector3.new(18, 0, 18)
+		rainPart.CFrame = CFrame.new(cp.X, cp.Y + (bioma.clima and bioma.clima.alto or 38), cp.Z) + camera.CFrame.LookVector * Vector3.new(30, 0, 30)
 	end
 
 	-- El resto se recalcula unas 10 veces por segundo (suave de sobra y barato)
@@ -313,32 +406,15 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 	acc = 0
 
-	-- ¿Estamos en una isla de bioma? Su perfil (Config.Mundos[id].amb) manda sobre la hora, el tiempo y la niebla
-	local prof, pw = nil, 0
-	if camera then
-		local cp = camera.CFrame.Position
-		for _, m in pairs(Config.Mundos or {}) do
-			local rel = cp - m.origin
-			local d = Vector2.new(rel.X, rel.Z).Magnitude
-			if d < m.radius + 250 then
-				prof, pw = m.amb, 1 - math.clamp((d - m.radius - 60) / 190, 0, 1)
-			end
-		end
-	end
-	local gravity = (prof and pw > 0.5 and prof.gravity) or 196.2
-	if gravity ~= lastGravity then
-		lastGravity = gravity
-		workspace.Gravity = gravity -- el personaje lo mueve el cliente: la gravedad local basta
-	end
-
 	local now = workspace:GetServerTimeNow()
 	local clock = clockAt(now)
-	if prof and prof.clock and pw > 0.5 then
-		clock = prof.clock
-	end
 	local fixedHour = workspace:GetAttribute("HoraFija")
 	if typeof(fixedHour) == "number" then
 		clock = fixedHour % 24
+	end
+	pasoBioma(rain)
+	if bioma.hora then
+		clock = bioma.hora -- biomas de noche eterna (Galaxia, Fantasmas, Vacío)
 	end
 	local day, golden = dayFactors(clock)
 
@@ -349,44 +425,37 @@ RunService.RenderStepped:Connect(function(dt)
 	if typeof(fixedWeather) == "string" and WEATHER[fixedWeather] then
 		current, previous, t = fixedWeather, fixedWeather, 1
 	end
-	if prof and pw > 0.5 then
-		current, previous, t = "Despejado", "Despejado", 1 -- en las islas no llueve: manda su propio clima
-	end
 	local w = blendWeather(previous, current, t)
 	Lighting:SetAttribute("Tiempo", t >= 0.5 and current or previous)
-	Lighting:SetAttribute("TiempoIcono", WEATHER[t >= 0.5 and current or previous].icon)
+	local nombreTiempo = t >= 0.5 and current or previous
+	Lighting:SetAttribute("TiempoIcono", bioma.nieve and WEATHER[nombreTiempo].icon or ICONO_SIN_NIEVE[nombreTiempo])
 
 	-- Hora y luz
 	Lighting.ClockTime = clock
 	local night = 1 - day
-	Lighting.Brightness = lerp(1.2, 3.2, day) * lerp(1, w.light, day)
+	Lighting.Brightness = lerp(1.9, 2.6, day) * lerp(1, w.light, day) -- Remodelación F6: 3.2 quemaba la nieve y los blancos -- F1 v2: noche menos oscura (antes 1.2)
 	-- De noche se ve bien: luz ambiente azulada suficiente para farmear
-	Lighting.OutdoorAmbient = rgb(95, 105, 140):Lerp(rgb(135, 135, 145), day):Lerp(rgb(185, 140, 115), golden * 0.85)
-	Lighting.Ambient = rgb(45, 50, 70):Lerp(rgb(70, 70, 78), day)
-	Lighting.ExposureCompensation = lerp(0.35, 0, day) + (1 - w.light) * 0.25 + golden * 0.25
-	Lighting.ColorShift_Top = rgb(255, 245, 230):Lerp(rgb(255, 190, 130), golden):Lerp(rgb(140, 160, 255), night)
+	-- Fase H: noche algo más clara (antes 125,132,168 y exposición 0.35) porque la auditoría la vio oscura
+	golden *= 0.45 -- ❄️ invierno: atardecer menos naranja
+	-- Academia F12 (18 dic): noche de anime sobrenatural, azul con un punto morado. La luz ambiente baja poco
+	-- (antes 148,160,200) para que caminos y personajes se sigan leyendo; el contraste lo ponen faroles y neones.
+	Lighting.OutdoorAmbient = rgb(132, 136, 196):Lerp(rgb(140, 148, 168), day):Lerp(rgb(185, 150, 140), golden * 0.85)
+	Lighting.Ambient = rgb(66, 62, 98):Lerp(rgb(70, 70, 78), day)
+	Lighting.ExposureCompensation = lerp(0.5, -0.08, day) + (1 - w.light) * 0.25 + golden * 0.25
+	Lighting.ColorShift_Top = rgb(255, 245, 230):Lerp(rgb(255, 190, 130), golden):Lerp(rgb(150, 140, 255), night)
 	Lighting.ColorShift_Bottom = rgb(0, 0, 0)
 
 	-- Atmósfera: azul de día, naranja al atardecer, azul marino de noche, gris con mal tiempo
-	local dayColor = rgb(199, 214, 232):Lerp(rgb(170, 175, 185), 1 - w.light)
-	local dayDecay = rgb(106, 118, 140):Lerp(rgb(110, 110, 118), 1 - w.light)
+	local dayColor = rgb(204, 224, 248):Lerp(rgb(180, 190, 205), 1 - w.light)
+	local dayDecay = rgb(112, 136, 178):Lerp(rgb(120, 126, 140), 1 - w.light)
 	atmosphere.Density = w.atmDensity + night * 0.05
 	atmosphere.Offset = 0.2
-	atmosphere.Color = rgb(45, 55, 95):Lerp(dayColor, day):Lerp(rgb(255, 196, 150), golden * w.light * 0.8)
-	atmosphere.Decay = rgb(20, 25, 55):Lerp(dayDecay, day):Lerp(rgb(190, 110, 90), golden * w.light * 0.8)
+	atmosphere.Color = rgb(50, 44, 102):Lerp(dayColor, day):Lerp(rgb(255, 196, 150), golden * w.light * 0.8)
+	atmosphere.Decay = rgb(28, 18, 62):Lerp(dayDecay, day):Lerp(rgb(190, 110, 90), golden * w.light * 0.8)
 	atmosphere.Glare = (0.15 + golden * 0.9) * w.light * day
 	atmosphere.Haze = w.haze + golden * 0.8
 
-	if prof and pw > 0 then
-		atmosphere.Color = atmosphere.Color:Lerp(prof.atmColor, pw)
-		atmosphere.Decay = atmosphere.Decay:Lerp(prof.atmDecay, pw)
-		atmosphere.Density = lerp(atmosphere.Density, prof.density, pw)
-		atmosphere.Haze = lerp(atmosphere.Haze, prof.haze, pw)
-	end
-
 	-- Nubes
-	noClouds = prof ~= nil and pw > 0.5 and prof.clouds == false
-	clouds.Enabled = not noClouds
 	clouds.Cover = w.cover
 	clouds.Density = w.cloudDensity
 	clouds.Color = rgb(70, 75, 100):Lerp(w.cloudColor, math.max(day, 0.15)):Lerp(rgb(255, 190, 160), golden * 0.45)
@@ -394,30 +463,35 @@ RunService.RenderStepped:Connect(function(dt)
 
 	-- Postprocesado ("shaders" de Roblox): brillo suave, color vivo y rayos de sol
 	bloom.Enabled = not low
-	bloom.Intensity = 0.55
+	bloom.Intensity = calidad == "ULTRA" and 0.5 or 0.42 -- F6: menos halo en neones y nieve
 	bloom.Size = 24
-	bloom.Threshold = 1.7
-	sunRays.Enabled = not low
-	sunRays.Intensity = 0.07 * w.light * day + golden * 0.05
+	bloom.Threshold = 2.1
+	sunRays.Enabled = not low and calidad ~= "MEDIUM"
+	sunRays.Intensity = 0.045 * w.light * day + golden * 0.04
 	sunRays.Spread = 0.55
 	cc.Saturation = w.sat + golden * 0.1
-	cc.Contrast = 0.08
-	cc.TintColor = rgb(255, 255, 255):Lerp(rgb(215, 225, 255), night * 0.7)
-	if prof and pw > 0 then
-		cc.TintColor = cc.TintColor:Lerp(prof.tint, pw)
-		cc.Saturation += (prof.sat or 0) * pw
-	end
+	cc.Contrast = 0.1 + 0.06 * night -- sombras más hondas de noche
+	cc.TintColor = rgb(244, 248, 255):Lerp(rgb(214, 210, 255), night * 0.7)
+	aplicarBioma(day, night)
 	cc.Brightness = flash * 0.45
 	if flash > 0 then
 		Lighting.Brightness += 4
 	end
 
 	-- Lluvia y sonido
-	rain.Rate = w.rain * (low and 500 or 1800)
-	if rainSound then
-		rainSound.Volume = w.rain * 0.5
+	-- ❄️ nieve: copos lentos (unos 8 s de vida), así que bastan pocas por segundo
+	local cantidad = low and 70 or (calidad == "MEDIUM" and 130 or calidad == "ULTRA" and 260 or 200)
+	if bioma.nieve then
+		rain.Rate = w.rain * cantidad
+	else
+		rain.Rate = bioma.clima.cantidad * (0.7 + 0.5 * w.rain) * cantidad
 	end
-	lightning(w.storm)
+	if rainSound then
+		rainSound.Volume = bioma.clima and bioma.clima.lluvia and 0.12 or 0 -- solo suena donde llueve (selva, pantano)
+	end
+	if birdsSound then
+		birdsSound.Volume = 0.05 * day * math.clamp(1 - w.rain, 0, 1)
+	end
 
 	-- Farolas: de noche o con tormenta/lluvia fuerte
 	setLights(day < 0.75 or w.light < 0.65)
