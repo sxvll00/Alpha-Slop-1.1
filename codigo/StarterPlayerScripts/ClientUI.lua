@@ -545,7 +545,7 @@ local menuDots = {}
 local windows = {}
 local openWindow -- se define más abajo
 
-for i, name in ipairs({ "Mascotas", "Biomas", "Tienda", "Rebirth", "Auto" }) do
+for i, name in ipairs({ "Mascotas", "Biomas", "Rebirth", "Auto" }) do
 	local m = Theme.Menu[name]
 	local btn = make("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(78, 78),
 		BackgroundColor3 = rgb(40, 40, 46), LayoutOrder = i }, rightCol)
@@ -578,7 +578,7 @@ do
 		return require(ReplicatedStorage:WaitForChild("SlopUI"):WaitForChild("Menu", 10))
 	end)
 	if okMenu and SlopMenu then
-		for _, n in ipairs({ "Mascotas", "Biomas", "Tienda", "Rebirth", "Auto" }) do
+		for _, n in ipairs({ "Mascotas", "Biomas", "Rebirth", "Auto" }) do
 			SlopMenu.Registrar(n, function()
 				openWindow(n)
 			end)
@@ -1203,62 +1203,6 @@ local function renderBiomes(unlocked)
 	end
 end
 
--- ---------- TIENDA (objetos lanzables) ----------
-local shopBody = createWindow("Tienda")
-text({ Text = "Mejora lo que lanzas: más altura y más suerte", Font = Theme.Body, TextColor3 = Theme.Muted,
-	Size = UDim2.new(1, 0, 0, 20) }, shopBody)
--- Lista con scroll (ya hay más objetos de los que caben en la ventana)
-local shopList = make("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -30), Position = UDim2.fromOffset(0, 30), BackgroundTransparency = 1,
-	BorderSizePixel = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 6,
-	ScrollingDirection = Enum.ScrollingDirection.Y }, shopBody)
-make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, shopList)
-local shopRows = {}
-for i, t in ipairs(Config.Throwables) do
-	local row = make("Frame", { Size = UDim2.new(1, -10, 0, 56), BackgroundColor3 = Theme.PanelSoft, LayoutOrder = i }, shopList)
-	corner(row, 12)
-	local rowStroke = stroke(row, Theme.Outline, 2)
-	icon(t.icon, { Size = UDim2.fromOffset(40, 40), Position = UDim2.fromOffset(10, 8) }, row)
-	text({ Text = t.id, Size = UDim2.fromOffset(170, 26), Position = UDim2.fromOffset(60, 6),
-		TextXAlignment = Enum.TextXAlignment.Left }, row)
-	text({ Text = string.format("📏 x%.2f   🍀 x%.2f", t.height, t.luck), Font = Theme.Body, TextColor3 = Theme.Muted,
-		Size = UDim2.fromOffset(220, 16), Position = UDim2.fromOffset(60, 34), TextXAlignment = Enum.TextXAlignment.Left }, row)
-	local buy, buyLabel, buyGrad = colorButton("", Theme.Gold, rgb(255, 140, 40), { Size = UDim2.fromOffset(170, 42),
-		Position = UDim2.new(1, -180, 0.5, -21) }, row)
-	buy.Activated:Connect(function()
-		local ok, msg = Remotes.BuyThrowable:InvokeServer()
-		showToast((ok and "🎉 " or "⚠️ ") .. (msg or ""), ok and Theme.Green or Theme.Red)
-	end)
-	shopRows[i] = { stroke = rowStroke, label = buyLabel, grad = buyGrad }
-end
-
-local function renderShop()
-	local _, level = Formulas.GetThrowable(state.Throwable)
-	for i, t in ipairs(Config.Throwables) do
-		local r = shopRows[i]
-		if i < level then
-			r.label.Text = "✓ Superado"
-			setButtonColors(r.grad, rgb(90, 90, 110), rgb(60, 60, 80))
-			r.stroke.Color = Theme.Outline
-		elseif i == level then
-			r.label.Text = "✓ En uso"
-			setButtonColors(r.grad, Theme.Green, rgb(30, 170, 90))
-			r.stroke.Color = Theme.Green
-		elseif i == level + 1 then
-			r.label.Text = "💰 " .. A(t.cost)
-			if state.Coins >= t.cost then
-				setButtonColors(r.grad, Theme.Gold, rgb(255, 140, 40))
-			else
-				setButtonColors(r.grad, rgb(120, 100, 60), rgb(90, 70, 40))
-			end
-			r.stroke.Color = Theme.Gold
-		else
-			r.label.Text = "🔒 " .. A(t.cost)
-			setButtonColors(r.grad, rgb(70, 70, 90), rgb(50, 50, 70))
-			r.stroke.Color = Theme.Outline
-		end
-	end
-end
-
 -- ---------- REBIRTH ----------
 local rebirthBody = createWindow("Rebirth")
 local rbTitle = text({ Text = "", Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 6) }, rebirthBody)
@@ -1408,7 +1352,6 @@ local function render()
 
 	-- Puntos rojos del menú: algo que puedes hacer ya
 	menuDots.Rebirth.Visible = (state.Fuerza + state.Agilidad + state.Dureza) >= state.RebirthCost
-	menuDots.Tienda.Visible = state.NextThrowable ~= nil and state.Coins >= state.NextThrowable.cost
 	local canMove = false
 	for i, b in ipairs(Config.Biomes) do
 		local nextBiome = Config.Biomes[i + 1]
@@ -1420,7 +1363,6 @@ local function render()
 
 	renderPets()
 	renderBiomes(unlocked)
-	renderShop()
 	renderRebirth()
 	renderAuto()
 end

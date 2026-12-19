@@ -40,13 +40,13 @@ local CUERPO = Enum.Font.GothamBold
 -- Categorías y sus acciones (id = lo que registró cada script)
 local CATS = {
 	{ id = "Tienda", nombre = "TIENDA", corto = "Tienda", icono = "cat_tienda", color = rgb(255, 176, 60), items = {
-		{ id = "Tienda", nombre = "Objetos", sub = "Mejora lo que lanzas", icono = "tienda" },
-		{ id = "TiendaPlus", nombre = "Tienda+", sub = "Pases, boosts y ofertas", icono = "tienda_plus" },
+		{ id = "TiendaPlus", nombre = "Tienda+", sub = "Huevos, boosts y ofertas", icono = "tienda_plus" },
 		{ id = "Diario", nombre = "Regalo diario", sub = "Recompensa de cada día", icono = "regalo" },
 		{ id = "Codigos", nombre = "Códigos", sub = "Canjea un código", icono = "codigos" },
 	} },
 	{ id = "Mascotas", nombre = "MASCOTAS", corto = "Mascotas", icono = "cat_mascotas", color = rgb(255, 120, 170), items = {
 		{ id = "Mascotas", nombre = "Mis mascotas", sub = "Equipa, evoluciona y vende", icono = "mascotas" },
+		{ id = "Indice", nombre = "Índice", sub = "Todas las que has descubierto", icono = "cat_mascotas", emoji = "📖" },
 		{ id = "Trade", nombre = "Intercambio", sub = "Cambia mascotas con amigos", icono = "intercambio" },
 		{ id = "Granja", nombre = "Mi granja", sub = "Viaja a tu parcela", icono = "granja" },
 	} },
@@ -208,6 +208,10 @@ local function abrirCat(cat)
 			corner(fila, 14)
 			local fs = stroke(fila, TINTA, 2.5)
 			local ic = icono(it.icono, { Size = UDim2.fromOffset(50, 50), Position = UDim2.fromOffset(4, 4) }, fila)
+			if it.emoji then -- acción sin dibujo en el atlas
+				ic.Image = ""
+				texto({ Text = it.emoji, Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 4) }, ic)
+			end
 			texto({ Text = it.nombre, Size = UDim2.new(1, -120, 0, 24), Position = UDim2.fromOffset(60, 8),
 				TextXAlignment = Enum.TextXAlignment.Left }, fila)
 			texto({ Text = it.sub, Font = CUERPO, TextColor3 = GRIS, Size = UDim2.new(1, -120, 0, 15), Position = UDim2.fromOffset(60, 34),

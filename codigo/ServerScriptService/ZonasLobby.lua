@@ -457,7 +457,7 @@ local function prompt(parent, action, object, attr, value)
 	return pr
 end
 
--- 💰 Tienda de monedas: madera, toldos de rayas, barriles y cajas. Abre la ventana "Tienda" (lanzables).
+-- 💰 Tienda de monedas: madera, toldos de rayas, barriles y cajas. Abre Tienda+ por los huevos (ALPHA 1.4: antes, lanzables).
 local function tiendaMonedas(f)
 	local m = Instance.new("Model")
 	m.Name = "TiendaMonedas"
@@ -562,7 +562,7 @@ local function tiendaMonedas(f)
 	local abierto = part(m, { Name = "CartelAbierto", Size = Vector3.new(4.4, 1.3, 0.2), CFrame = CFrame.new(0, 2.4, D / 2 - 1.18), Color = rgb(60, 140, 70),
 		CanCollide = false })
 	textOn(abierto, Enum.NormalId.Back, "✔ ABIERTO", WHITE, 30)
-	prompt(counter, "Comprar lanzables", "💰 Tienda", "OpenWindow", "Tienda")
+	prompt(counter, "Ver la tienda", "💰 Tienda", "AbreTienda", "Huevos")
 	return m
 end
 

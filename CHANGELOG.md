@@ -2,6 +2,42 @@
 
 Cada actualización del juego aparece aquí, la más reciente arriba.
 
+## ALPHA 1.4 · 19 de diciembre de 2026
+
+Índice de criaturas para ver todo lo que te falta y una tienda de huevos renovada, con compras de hasta 50 huevos a la vez.
+
+**Novedades**
+- 📖 **Índice** (menú del costado > Mascotas > Índice): todas las criaturas por zona, con su modelo 3D, rareza y número. Las que no has tenido salen en silueta y con «???».
+- Pestañas con contador: Especies, Gold, Diamante, Shiny y Festiva. Barra de progreso y siguiente premio por completar una zona (los premios son los mismos de antes).
+- El juego empieza a apuntar qué variantes has tenido; la primera vez cuenta las que tengas en el inventario.
+- 🛒 **Tienda+ renovada**: los huevos son la portada. Cada huevo enseña sus 6 criaturas más raras en 3D, con su probabilidad y lo que ganan, y un botón con la lista completa.
+- Huevo destacado con cuenta atrás, compra de 1, 3, 10 o 50 huevos a la vez y apertura múltiple.
+- Si al abrir varios no caben todas las criaturas, la tienda avisa antes; se guardan las que más ganan y se venden las demás.
+- 🎁 Regalar huevos a otro jugador del servidor (con monedas).
+
+**Cambios**
+- Los huevos se pueden comprar desde la tienda sin ir a la incubadora (`Config.Tienda.HuevosSoloEnIncubadora = true` lo deja como antes).
+- El puesto de monedas de la plaza abre ahora la tienda de huevos.
+
+**Eliminado**
+- Apartado «Objetos» (lanzables): ventana, botón del menú y compra en el servidor. Quien ya había comprado alguno conserva su bonus.
+
+**Probado**
+- En Studio con un jugador: índice, pestañas, compra de 1, 10 y 50 huevos, inventario lleno, abrir huevos regalados e intentos de compra no válidos.
+- Pendiente: regalar entre dos jugadores reales, y verlo en móvil.
+
+**Archivos tocados** (en `codigo/`)
+- Nuevos: `ServerScriptService/Misiones`, `ServerScriptService/Tienda`, `StarterPlayerScripts/IndiceCliente`.
+- Modificados: `Config`, `GameServer`, `ZonasLobby`, `ClientUI`, `ExtrasCliente`, `MenuSLOP`, `PopupsProximidad`, `TiendaCliente`.
+
+![Índice](capturas/1.4/01_indice.jpg)
+![Índice, pestaña Gold](capturas/1.4/02_indice_gold.jpg)
+![Tienda de huevos](capturas/1.4/03_tienda_huevos.jpg)
+![Probabilidades de un huevo](capturas/1.4/04_probabilidades.jpg)
+![Abrir 50 huevos](capturas/1.4/05_abrir_50.jpg)
+![Huevos regalados](capturas/1.4/06_huevos_regalados.jpg)
+![Menú con el Índice](capturas/1.4/07_menu_indice.jpg)
+
 ## ALPHA 1.3.1 · 19 de diciembre de 2026
 
 Interfaz sin cosas encima de otras al abrir huevos y al entrar al juego.

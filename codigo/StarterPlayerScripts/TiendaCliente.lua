@@ -55,8 +55,8 @@ local FONT = Enum.Font.FredokaOne
 
 local coins = 0
 local fichas = 0
--- Los huevos se compran SOLO en las incubadoras del mapa: la pestaña Huevos solo aparece si abres la tienda desde una
-local eggAccess = false
+-- ALPHA 1.4: los huevos son la portada de la tienda. Con Config.Tienda.HuevosSoloEnIncubadora = true vuelven a venderse solo en las incubadoras
+local eggAccess = not T.HuevosSoloEnIncubadora
 
 -- =====================================================================
 -- UTILIDADES
@@ -197,7 +197,7 @@ make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = 
 
 local openShop, openTrade -- (más abajo)
 local shopBtn = button(hud, "💎 Tienda+", Color3.fromRGB(150, 90, 255), UDim2.fromOffset(150, 52), UDim2.fromOffset(0, 92), function()
-	eggAccess = false -- desde el HUD no hay huevos
+	eggAccess = not T.HuevosSoloEnIncubadora
 	openShop()
 end)
 local tradeBtn = button(hud, "🤝 Trade", Color3.fromRGB(60, 170, 255), UDim2.fromOffset(130, 52), UDim2.fromOffset(158, 92), function()
@@ -210,8 +210,8 @@ do
 	end)
 	if okMenu and SlopMenu then
 		SlopMenu.Registrar("TiendaPlus", function()
-			eggAccess = false
-			openShop()
+			eggAccess = not T.HuevosSoloEnIncubadora
+			openShop(eggAccess and "Huevos" or nil)
 		end)
 		SlopMenu.Registrar("Trade", function()
 			openTrade()
@@ -313,9 +313,9 @@ end)
 -- =====================================================================
 -- VENTANA DE LA TIENDA
 -- =====================================================================
-local backdrop = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Visible = false,
+local backdrop = make("Frame", { Size = UDim2.new(1, 0, 1, 120), Position = UDim2.fromOffset(0, -60), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Visible = false,
 	ZIndex = 5 }, gui)
-local shop = make("Frame", { Name = "Tienda", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(780, 500),
+local shop = make("Frame", { Name = "Tienda", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(880, 560), Active = true,
 	BackgroundColor3 = PANEL, Visible = false, ZIndex = 6 }, gui)
 corner(shop, 18)
 stroke(shop, Color3.fromRGB(150, 90, 255), 4)
@@ -323,42 +323,59 @@ make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(60,
 local shopScale = make("UIScale", {}, shop)
 local function fitScale()
 	local vp = camera.ViewportSize
-	return math.clamp(math.min(vp.X / 840, vp.Y / 580), 0.55, 1.15)
+	return math.clamp(math.min(vp.X / 940, vp.Y / 620), 0.5, 1.15)
 end
 
-local title = label({ Text = "💎 TIENDA+", Size = UDim2.fromOffset(300, 46), Position = UDim2.fromOffset(20, 10), TextXAlignment = Enum.TextXAlignment.Left,
+-- ALPHA 1.4: cabecera de color con un brillo que la recorre
+do
+	local cab = make("Frame", { Size = UDim2.new(1, 0, 0, 62), BackgroundColor3 = WHITE, ClipsDescendants = true, ZIndex = 6 }, shop)
+	corner(cab, 18)
+	make("UIGradient", { Rotation = 8, Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 150, 60)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(235, 80, 170)), ColorSequenceKeypoint.new(1, Color3.fromRGB(110, 80, 240)) }) }, cab)
+	local brillo = make("Frame", { Size = UDim2.new(0.12, 0, 2, 0), Rotation = 18, BackgroundColor3 = WHITE, BackgroundTransparency = 0.75, BorderSizePixel = 0, ZIndex = 6 }, cab)
+	task.spawn(function()
+		while brillo.Parent do
+			if shop.Visible then
+				brillo.Position = UDim2.fromScale(-0.3, -0.5)
+				tween(brillo, 1, { Position = UDim2.fromScale(1.2, -0.5) })
+			end
+			task.wait(4)
+		end
+	end)
+end
+local title = label({ Text = "🛒 TIENDA+", Size = UDim2.fromOffset(300, 46), Position = UDim2.fromOffset(20, 10), TextXAlignment = Enum.TextXAlignment.Left,
 	ZIndex = 7 }, shop)
-make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 230, 120), Color3.fromRGB(255, 150, 230)) }, title)
 local coinLbl = label({ Text = "💰 0", Size = UDim2.fromOffset(220, 34), Position = UDim2.new(1, -290, 0, 16), TextColor3 = GOLD,
 	TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 7 }, shop)
 local closeBtn = button(shop, "X", RED, UDim2.fromOffset(44, 44), UDim2.new(1, -56, 0, 10))
 closeBtn.button.ZIndex = 7
 
-local tabBar = make("Frame", { Size = UDim2.new(1, -40, 0, 44), Position = UDim2.fromOffset(20, 64), BackgroundTransparency = 1, ZIndex = 7 }, shop)
-make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8) }, tabBar)
-local content = make("ScrollingFrame", { Size = UDim2.new(1, -40, 1, -130), Position = UDim2.fromOffset(20, 118), BackgroundTransparency = 1,
+local tabBar = make("Frame", { Size = UDim2.new(1, -40, 0, 44), Position = UDim2.fromOffset(20, 72), BackgroundTransparency = 1, ZIndex = 7 }, shop)
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, tabBar)
+local content = make("ScrollingFrame", { Size = UDim2.new(1, -40, 1, -138), Position = UDim2.fromOffset(20, 126), BackgroundTransparency = 1,
 	BorderSizePixel = 0, ScrollBarThickness = 8, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 7 }, shop)
 
-local currentTab = "Boosts"
+local currentTab = eggAccess and "Huevos" or "Boosts"
 local info -- última respuesta de "info"
 local renderTab -- (más abajo)
 local tabButtons = {}
 local TABS = {
-	{ "Boosts", "⚡ Boosts", Color3.fromRGB(255, 190, 50) },
 	{ "Huevos", "🥚 Huevos", Color3.fromRGB(120, 200, 255) },
+	{ "Boosts", "⚡ Boosts", Color3.fromRGB(255, 190, 50) },
 	{ "Comida", "🍖 Comida", Color3.fromRGB(255, 120, 80) },
 	{ "Evento", "🎉 Evento", Color3.fromRGB(255, 140, 60) },
 	{ "Robux", "💎 Robux", Color3.fromRGB(80, 220, 120) },
 	{ "Vender", "🎒 Vender", Color3.fromRGB(235, 90, 110) },
 	{ "Granja", "🏡 Granja", Color3.fromRGB(120, 190, 70) }, -- fase I: decoración de la granja
 }
-for _, t in ipairs(TABS) do
-	-- 7 pestañas: 106 de ancho + 8 de hueco caben en los 800 de la barra (antes eran 6 de 122)
-	local b = button(tabBar, t[2], t[3], UDim2.fromOffset(106, 42), nil, function()
+for i, t in ipairs(TABS) do
+	-- 7 pestañas: 112 de ancho + 8 de hueco caben en los 840 de la barra (antes eran 6 de 122)
+	local b = button(tabBar, t[2], t[3], UDim2.fromOffset(112, 42), nil, function()
 		currentTab = t[1]
 		renderTab()
 	end)
 	b.button.ZIndex = 8
+	b.button.LayoutOrder = i
 	tabButtons[t[1]] = { api = b, color = t[3] }
 end
 
@@ -504,32 +521,329 @@ local function renderBoosts()
 	end
 end
 
-local function renderHuevos()
-	grid()
-	for i, h in ipairs(T.Huevos) do
-		local c = card(h.color, i)
-		label({ Text = h.nombre, Size = UDim2.new(1, -16, 0, 30), Position = UDim2.fromOffset(8, 8), TextColor3 = h.color, ZIndex = 9 }, c)
-		eggViewport(c, h.id, UDim2.new(1, 0, 0, 96), UDim2.fromOffset(0, 34))
-		label({ Text = h.desc, Size = UDim2.new(1, -16, 0, 24), Position = UDim2.fromOffset(8, 128), TextColor3 = Color3.fromRGB(225, 220, 245),
-			ZIndex = 9 }, c)
-		label({ Text = "Zona: " .. (info and info.zona or "Prado") .. " (tu mejor zona)", Size = UDim2.new(1, -16, 0, 16), Position = UDim2.fromOffset(8, 152),
-			TextColor3 = Color3.fromRGB(170, 160, 210), ZIndex = 9 }, c)
-		local price = info and info.huevos[h.id] or h.minimo
-		local buy = button(c, priceText(price, h.id), GREEN, UDim2.new(1, -24, 0, 46), UDim2.new(0, 12, 1, -56), function()
-			-- se manda el precio que se ve: el servidor cobra exactamente ese (o avisa si ha cambiado)
-			local ok, res = doBuy("huevo", h.id, price)
-			if ok then
-				openEgg(res, h.color)
-			else
-				toast(res, RED)
-				if type(res) == "string" and res:find("precio") then
-					refreshInfo()
-					renderTab()
+-- ALPHA 1.4: escaparate de huevos. Un cartel grande por huevo: sus criaturas en 3D con la probabilidad REAL que usa el
+-- servidor (tu mejor zona y tu suerte de ahora), lo que ganan por segundo, y botones para abrir 1, 3, 10 o 50 o regalarlos.
+local HV = { cantidades = T.Cantidades or { 1 } }
+
+function HV.pct(p)
+	local v = p * 100
+	if v >= 10 then
+		return string.format("%.0f%%", v)
+	elseif v >= 1 then
+		return string.format("%.1f%%", v)
+	elseif v >= 0.01 then
+		return string.format("%.2f%%", v)
+	end
+	return string.format("%.4f%%", v)
+end
+
+function HV.hms(s)
+	s = math.max(0, math.floor(s))
+	return string.format("%dh %02dm %02ds", s // 3600, s % 3600 // 60, s % 60)
+end
+
+-- Panel por encima de la tienda (lista de probabilidades, elegir a quién regalar)
+function HV.panel(titulo, color)
+	if HV.abierto then
+		HV.abierto:Destroy()
+	end
+	local velo = make("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 0.4, ZIndex = 30 }, shop)
+	corner(velo, 18)
+	HV.abierto = velo
+	local p = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(620, 440),
+		BackgroundColor3 = PANEL, Active = true }, velo)
+	corner(p, 18)
+	stroke(p, color, 4)
+	local sc = make("UIScale", { Scale = 0.8 }, p)
+	tween(sc, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
+	label({ Text = titulo, Size = UDim2.new(1, -90, 0, 34), Position = UDim2.fromOffset(18, 12), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = color }, p)
+	button(p, "X", RED, UDim2.fromOffset(40, 40), UDim2.new(1, -52, 0, 10), function()
+		velo:Destroy()
+	end)
+	local lista = make("ScrollingFrame", { Position = UDim2.fromOffset(16, 60), Size = UDim2.new(1, -32, 1, -76), BackgroundTransparency = 1,
+		BorderSizePixel = 0, ScrollBarThickness = 8, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, p)
+	return lista, velo
+end
+
+function HV.probabilidades(h, filas)
+	local lista = HV.panel("Todo lo que puede salir", h.color)
+	make("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4) }, lista)
+	make("UIGridLayout", { CellSize = UDim2.fromOffset(274, 40), CellPadding = UDim2.fromOffset(10, 8), SortOrder = Enum.SortOrder.LayoutOrder }, lista)
+	for i, f in ipairs(filas) do
+		local col = rarityColor(f.pet.rarity)
+		local r = make("Frame", { BackgroundColor3 = DARK, LayoutOrder = i }, lista)
+		corner(r, 10)
+		stroke(r, col, 2)
+		label({ Text = (f.pet.icon or "🐾") .. " " .. f.pet.name, Size = UDim2.new(0.66, -10, 1, -14), Position = UDim2.fromOffset(10, 7),
+			TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = col }, r)
+		label({ Text = HV.pct(f.p), Size = UDim2.new(0.34, -10, 1, -14), Position = UDim2.new(0.66, 0, 0, 7), TextXAlignment = Enum.TextXAlignment.Right }, r)
+	end
+end
+
+function HV.regalar(h, n)
+	local lista, velo = HV.panel("🎁 Regalar " .. n .. (n == 1 and " huevo" or " huevos"), Color3.fromRGB(230, 110, 255))
+	make("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4) }, lista)
+	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, lista)
+	local hay = false
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= player then
+			hay = true
+			local fila = make("Frame", { Size = UDim2.new(1, -12, 0, 58), BackgroundColor3 = DARK }, lista)
+			corner(fila, 12)
+			stroke(fila, Color3.fromRGB(230, 110, 255), 2)
+			label({ Text = "👤 " .. p.DisplayName .. "  (@" .. p.Name .. ")", Size = UDim2.new(0.6, -10, 1, -22), Position = UDim2.fromOffset(12, 11),
+				TextXAlignment = Enum.TextXAlignment.Left }, fila)
+			-- primer toque: enseña el precio; segundo toque: lo regala a ese precio
+			local precio, ocupado
+			local b
+			b = button(fila, "Elegir", Color3.fromRGB(200, 90, 240), UDim2.new(0.38, -8, 1, -14), UDim2.new(0.62, 0, 0, 7), function()
+				if ocupado then
+					return
 				end
+				ocupado = true
+				if not precio then
+					local ok, res = doBuy("regaloInfo", h.id, p.UserId)
+					if ok then
+						precio = res
+						b.set("¿Seguro? 💰 " .. Formulas.Abbrev(res * n), Color3.fromRGB(255, 150, 40))
+					else
+						toast(res, RED)
+					end
+				else
+					local ok, res = doBuy("regalar", h.id, { n = n, para = p.UserId, precio = precio })
+					toast(res, ok and GREEN or RED)
+					precio = nil
+					if ok then
+						velo:Destroy()
+					else
+						b.set("Elegir", Color3.fromRGB(200, 90, 240))
+					end
+				end
+				ocupado = false
+			end)
+		end
+	end
+	if not hay then
+		label({ Text = "No hay nadie más en el servidor.\nInvita a un amigo para regalarle huevos 🎁", Size = UDim2.new(1, -12, 0, 90),
+			TextColor3 = Color3.fromRGB(220, 205, 240) }, lista)
+	end
+end
+
+-- Tarjeta de una criatura en el cartel
+function HV.criatura(padre, f, x, w, alto, base)
+	local col = rarityColor(f.pet.rarity)
+	local rar = Config.Rarities[f.pet.rarity] or Config.Rarities.Comun
+	local c = make("TextButton", { Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromOffset(x + w / 2, base),
+		Size = UDim2.fromOffset(w, alto), BackgroundColor3 = WHITE, BackgroundTransparency = 0.1, ZIndex = 10 }, padre)
+	corner(c, 12)
+	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(DARK, col:Lerp(DARK, 0.45)) }, c)
+	stroke(c, col, (rar.tier or 0) >= 4 and 4 or 2.5)
+	local sc = make("UIScale", {}, c)
+	label({ Text = "💰 " .. Formulas.Abbrev(Formulas.PetIncome({ name = f.pet.name })) .. "/s", Size = UDim2.new(1, -8, 0, 16), Position = UDim2.fromOffset(4, 5),
+		TextColor3 = Color3.fromRGB(150, 245, 130), ZIndex = 12 }, c)
+	label({ Text = f.pet.name, Size = UDim2.new(1, -8, 0, 14), Position = UDim2.new(0, 4, 1, -36), ZIndex = 12 }, c)
+	label({ Text = HV.pct(f.p), Size = UDim2.new(1, -8, 0, 19), Position = UDim2.new(0, 4, 1, -22), TextColor3 = (rar.tier or 0) >= 3 and GOLD or WHITE,
+		ZIndex = 12 }, c)
+	local dentro = false
+	c.MouseEnter:Connect(function()
+		dentro = true
+		c.ZIndex = 14
+		tween(sc, 0.15, { Scale = 1.12 }, Enum.EasingStyle.Back)
+	end)
+	c.MouseLeave:Connect(function()
+		dentro = false
+		c.ZIndex = 10
+		tween(sc, 0.15, { Scale = 1 })
+	end)
+	task.spawn(function()
+		local plantilla = Modelos3D and Modelos3D.Get(f.pet.name, 1)
+		if not c.Parent then
+			return
+		end
+		if not plantilla then
+			label({ Text = f.pet.icon or "🐾", Size = UDim2.new(1, 0, 1, -66), Position = UDim2.fromOffset(0, 24), ZIndex = 11 }, c)
+			return
+		end
+		local vf, _, cam, centro, r = PetVisuals3D.Viewport(plantilla, { Size = UDim2.new(1, -4, 1, -56), Position = UDim2.fromOffset(2, 20), ZIndex = 11 }, "Normal")
+		vf.Parent = c
+		local ang = 0
+		while c.Parent do -- al señalarla gira; si no, se mece un poco
+			local dt = task.wait()
+			ang = dentro and ang + dt * 2.6 or ang * 0.9
+			local a = ang - 0.42 + math.sin(os.clock() * 1.2 + x) * 0.12
+			cam.CFrame = CFrame.lookAt(centro + Vector3.new(math.sin(a), 0.3, -math.cos(a)).Unit * r * 2.2, centro)
+		end
+	end)
+end
+
+function HV.abrir(h, n, precio)
+	if HV.comprando then
+		return
+	end
+	HV.comprando = true
+	local ok, res
+	if n == 1 then
+		ok, res = doBuy("huevo", h.id, precio)
+	else
+		ok, res = doBuy("huevos", h.id, { n = n, precio = precio })
+	end
+	HV.comprando = false
+	if ok then
+		if n == 1 then
+			openEgg(res, h.color)
+		else
+			HV.varios(res, h)
+		end
+		return
+	end
+	toast(res, RED)
+	if type(res) == "string" and res:find("precio") then
+		refreshInfo()
+		renderTab()
+	end
+end
+
+function HV.cartel(h, orden, destacado)
+	local oferta = info and info.oferta == h.id
+	local precio = info and info.huevos[h.id] or h.minimo
+	local c = make("Frame", { Size = UDim2.fromOffset(816, 352), BackgroundColor3 = WHITE, LayoutOrder = orden, ClipsDescendants = true, ZIndex = 8 }, content)
+	corner(c, 18)
+	make("UIGradient", { Rotation = 65, Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, h.color:Lerp(DARK, 0.25)),
+		ColorSequenceKeypoint.new(0.55, h.color:Lerp(DARK, 0.68)), ColorSequenceKeypoint.new(1, DARK) }) }, c)
+	local borde = stroke(c, destacado and WHITE or h.color, destacado and 5 or 3)
+	local bg = destacado and make("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, GOLD), ColorSequenceKeypoint.new(0.5, h.color),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 110, 200)) }) }, borde)
+	-- rayos que giran detrás del huevo
+	local rayos = make("Frame", { Position = UDim2.fromOffset(100, 170), Size = UDim2.new(), BackgroundTransparency = 1, ZIndex = 8 }, c)
+	for k = 0, 5 do
+		local r = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(34, 560), Rotation = k * 30, BackgroundColor3 = h.color:Lerp(WHITE, 0.5),
+			BorderSizePixel = 0, ZIndex = 8 }, rayos)
+		make("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.72),
+			NumberSequenceKeypoint.new(1, 1) }) }, r)
+	end
+	eggViewport(c, h.id, UDim2.fromOffset(200, 200), UDim2.fromOffset(0, 68)):FindFirstChildOfClass("Camera").FieldOfView = 45
+
+	local chipTxt = oferta and ("🔥 HOY -" .. tostring(info.ofertaPct or 40) .. "%") or destacado and "⭐ DESTACADO" or "🥚 HUEVO"
+	local chipF = make("Frame", { Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(142, 32), BackgroundColor3 = oferta and RED or destacado and GOLD or h.color, ZIndex = 10 }, c)
+	corner(chipF, 10)
+	stroke(chipF, Color3.fromRGB(8, 8, 10), 3)
+	label({ Text = chipTxt, Size = UDim2.new(1, -12, 1, -10), Position = UDim2.fromOffset(6, 5), ZIndex = 11 }, chipF)
+	label({ Text = h.nombre, Size = UDim2.fromOffset(310, 36), Position = UDim2.fromOffset(168, 10), TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = h.color:Lerp(WHITE, 0.45), ZIndex = 10 }, c)
+	label({ Text = h.desc .. " · zona " .. tostring(info and info.zona or "Prado"), Size = UDim2.fromOffset(430, 18), Position = UDim2.fromOffset(168, 47),
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 10 }, c)
+
+	local filas = {}
+	for _, f in ipairs(info and info.prob and info.prob[h.id] or {}) do
+		local pet = Formulas.FindPet(f.n)
+		if pet then
+			table.insert(filas, { pet = pet, p = f.p, tier = (Config.Rarities[pet.rarity] or Config.Rarities.Comun).tier or 0 })
+		end
+	end
+	table.sort(filas, function(a, b)
+		if a.tier ~= b.tier then
+			return a.tier < b.tier
+		elseif a.p ~= b.p then
+			return a.p > b.p
+		end
+		return a.pet.name < b.pet.name
+	end)
+	local ver = button(c, "❔ Ver las " .. #filas, Color3.fromRGB(80, 160, 255), UDim2.fromOffset(132, 34), UDim2.new(1, -146, 0, 12), function()
+		HV.probabilidades(h, filas)
+	end)
+	ver.button.ZIndex = 10
+	if destacado then
+		local reloj = label({ Text = "", Size = UDim2.fromOffset(170, 18), Position = UDim2.new(1, -330, 0, 20), TextXAlignment = Enum.TextXAlignment.Right, ZIndex = 10 }, c)
+		task.spawn(function()
+			while reloj.Parent do
+				reloj.Text = "⏰ " .. HV.hms(86400 - workspace:GetServerTimeNow() % 86400)
+				bg.Rotation = (os.clock() * 60) % 360
+				task.wait(0.05)
 			end
 		end)
-		buy.button.ZIndex = 9
-		ofertaTag(c, h.id)
+	end
+	task.spawn(function()
+		while rayos.Parent do
+			rayos.Rotation = (os.clock() * 12) % 360
+			task.wait()
+		end
+	end)
+
+	-- podio: las 6 más raras, cada una un poco más grande que la anterior
+	local W, A = { 80, 86, 92, 100, 110, 124 }, { 118, 126, 136, 148, 164, 184 }
+	local x = 806
+	for k = 6, 1, -1 do
+		local f = filas[#filas - 6 + k]
+		x -= W[k]
+		if f then
+			HV.criatura(c, f, x, W[k], A[k], 266)
+		end
+		x -= 4
+	end
+
+	-- botones: regalar y comprar 50, 10, 3 y 1
+	local grupo = 198
+	for k, n in ipairs(HV.cantidades) do
+		local gx = 12 + (#HV.cantidades - k) * (grupo + 2)
+		local g = button(c, "🎁", Color3.fromRGB(200, 90, 240), UDim2.fromOffset(42, 42), UDim2.fromOffset(gx, 280), function()
+			HV.regalar(h, n)
+		end)
+		g.button.ZIndex = 10
+		local txt = "💰 " .. Formulas.Abbrev(precio * n)
+		local b, armado
+		b = button(c, txt, GREEN, UDim2.fromOffset(grupo - 56, 42), UDim2.fromOffset(gx + 48, 280), function()
+			-- si no caben todas, se avisa antes: las que sobran se venden solas
+			local hueco = HV.mascotas and math.max(0, Config.MaxInventory - HV.mascotas) or info and info.libres or 0
+			if n > 1 and n > hueco and coins >= precio * n and not armado then
+				armado = true
+				b.set("¿Seguro?", Color3.fromRGB(255, 150, 40))
+				toast("🎒 Te caben " .. hueco .. ": las demás se venden solas", Color3.fromRGB(255, 170, 80))
+				task.delay(3, function()
+					armado = false
+					if b.button.Parent then
+						b.set(txt, GREEN)
+					end
+				end)
+				return
+			end
+			HV.abrir(h, n, precio)
+		end)
+		b.button.ZIndex = 10
+		label({ Text = n .. (n == 1 and " HUEVO" or " HUEVOS"), Size = UDim2.fromOffset(grupo - 56, 16), Position = UDim2.fromOffset(gx + 48, 329), ZIndex = 10 }, c)
+	end
+end
+
+local function renderHuevos()
+	make("UIListLayout", { Padding = UDim.new(0, 16), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, content)
+	make("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 10) }, content)
+	-- huevos que te han regalado
+	local n = 0
+	for _, h in ipairs(T.Huevos) do
+		local tengo = info and info.regalos and info.regalos[h.id] or 0
+		if tengo > 0 then
+			n += 1
+			local f = make("Frame", { Size = UDim2.fromOffset(816, 60), BackgroundColor3 = Color3.fromRGB(90, 40, 120), LayoutOrder = n, ZIndex = 8 }, content)
+			corner(f, 14)
+			stroke(f, Color3.fromRGB(230, 110, 255), 3)
+			label({ Text = "🎁 Te han regalado: " .. h.nombre .. " x" .. tengo, Size = UDim2.new(1, -230, 0, 32), Position = UDim2.fromOffset(16, 14),
+				TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 9 }, f)
+			local b = button(f, tengo > 1 and ("Abrir " .. math.min(tengo, 10)) or "Abrir", GREEN, UDim2.fromOffset(180, 42), UDim2.new(1, -194, 0, 9), function()
+				local ok, res = doBuy("huevoRegalo", h.id)
+				if not ok then
+					toast(res, RED)
+				elseif #res == 1 then
+					openEgg(res[1], h.color)
+				else
+					HV.varios(res, h)
+				end
+			end)
+			b.button.ZIndex = 9
+		end
+	end
+	local dest = info and info.destacado
+	for i, h in ipairs(T.Huevos) do
+		HV.cartel(h, h.id == dest and 10 or 10 + i, h.id == dest)
 	end
 end
 
@@ -776,6 +1090,10 @@ renderTab = function()
 	end
 	for id, t in pairs(tabButtons) do
 		t.api.set(nil, id == currentTab and t.color or shade(t.color, 0.55))
+	end
+	if HV.abierto then
+		HV.abierto:Destroy()
+		HV.abierto = nil
 	end
 	clearContent()
 	content.CanvasPosition = Vector2.zero
@@ -1256,7 +1574,7 @@ openEgg = function(result, color)
 	local hiddenGuis = {}
 	-- sin botón JUGAR: no te puedes lanzar mientras se abre. ALPHA 1.3.1: tampoco el menú del costado (MenuSLOP),
 	-- las ventanas de Extras ni los bailes, que quedaban encima del huevo. Al terminar vuelven solos.
-	for _, name in ipairs({ "MainUI", "HUDExtra", "BotonJugarGui", "MenuSLOP", "Extras", "EmotesSLOP" }) do
+	for _, name in ipairs({ "MainUI", "HUDExtra", "BotonJugarGui", "MenuSLOP", "Extras", "EmotesSLOP", "IndiceSLOP" }) do
 		local g = player.PlayerGui:FindFirstChild(name)
 		if g and g:IsA("ScreenGui") and g.Enabled then
 			g.Enabled = false
@@ -1555,6 +1873,149 @@ openEgg = function(result, color)
 	end
 end
 
+-- ALPHA 1.4: abrir varios huevos a la vez. Sin escena larga: los huevos tiemblan, revientan y salen todas las criaturas en
+-- una cuadrícula, de la más común a la más rara. Lo que toca ya lo decidió el servidor.
+function HV.varios(lista, h)
+	local w0 = os.clock()
+	while opening and os.clock() - w0 < 60 do
+		task.wait(0.2)
+	end
+	if opening or #lista == 0 then
+		return
+	end
+	opening = true
+	local wasOpen = shopOpen
+	if shopOpen then
+		closeShop()
+	end
+	hud.Visible = false
+	local ocultas = {}
+	for _, name in ipairs({ "MainUI", "HUDExtra", "BotonJugarGui", "MenuSLOP", "Extras", "EmotesSLOP", "IndiceSLOP" }) do
+		local g = player.PlayerGui:FindFirstChild(name)
+		if g and g:IsA("ScreenGui") and g.Enabled then
+			g.Enabled = false
+			table.insert(ocultas, g)
+		end
+	end
+	local PrioridadUI = require(ReplicatedStorage:WaitForChild("PrioridadUI"))
+	PrioridadUI.Bloquear("VariosHuevos", true)
+	local ultimo = lista[#lista].id -- el servidor espera el id del último huevo abierto
+
+	local velo = make("Frame", { Active = true, Size = UDim2.new(1, 0, 1, 120), Position = UDim2.fromOffset(0, -60), BackgroundColor3 = Color3.fromRGB(14, 12, 24),
+		BackgroundTransparency = 1, ZIndex = 20 }, gui)
+	tween(velo, 0.2, { BackgroundTransparency = 0.12 })
+	local ok, err = pcall(function()
+		local marco = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1000, 600),
+			BackgroundTransparency = 1 }, velo)
+		local v = camera.ViewportSize
+		make("UIScale", { Scale = math.clamp(math.min(v.X / 1080, v.Y / 640), 0.45, 1.3) }, marco)
+		local titulo = label({ Text = h.nombre .. "  x" .. #lista, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 6), TextColor3 = h.color:Lerp(WHITE, 0.4) }, marco)
+
+		-- huevos temblando cada vez más
+		local huevos = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, marco)
+		local n = math.min(#lista, 3)
+		local vistas = {}
+		for i = 1, n do
+			local vf = eggViewport(huevos, h.id, UDim2.fromOffset(260, 260), UDim2.fromOffset(500 - 130 + (i - (n + 1) / 2) * 250, 170))
+			vf:FindFirstChildOfClass("Camera").FieldOfView = 46
+			vistas[i] = vf
+		end
+		local t0 = os.clock()
+		while os.clock() - t0 < 1.3 do
+			local a = (os.clock() - t0) / 1.3
+			for i, vf in ipairs(vistas) do
+				vf.Rotation = math.sin(os.clock() * (18 + a * 30) + i) * (3 + a * 13)
+			end
+			task.wait()
+		end
+		huevos:Destroy()
+		flash(WHITE, 0.4)
+
+		local orden = table.clone(lista)
+		local function tier(r)
+			return (Config.Rarities[r.pet.rarity] or Config.Rarities.Comun).tier or 0
+		end
+		table.sort(orden, function(a, b)
+			if tier(a) ~= tier(b) then
+				return tier(a) < tier(b)
+			elseif a.income ~= b.income then
+				return a.income < b.income
+			end
+			return a.id < b.id
+		end)
+		local cols = #orden <= 3 and #orden or #orden <= 10 and 5 or 10
+		local cw = #orden <= 10 and 176 or 92
+		local ch = #orden <= 10 and 206 or 84
+		local filas = math.ceil(#orden / cols)
+		local x0 = 500 - (cols * cw + (cols - 1) * 6) / 2
+		local y0 = 284 - (filas * ch + (filas - 1) * 6) / 2
+		local guardadas, monedas = 0, 0
+		for i, r in ipairs(orden) do
+			if r.added then
+				guardadas += 1
+			end
+			monedas += r.sold or 0
+			local col = rarityColor(r.pet.rarity)
+			local rar = Config.Rarities[r.pet.rarity] or Config.Rarities.Comun
+			local c = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(cw, ch), BackgroundColor3 = WHITE,
+				Position = UDim2.fromOffset(x0 + ((i - 1) % cols) * (cw + 6) + cw / 2, y0 + ((i - 1) // cols) * (ch + 6) + ch / 2) }, marco)
+			corner(c, 12)
+			make("UIGradient", { Rotation = 90, Color = ColorSequence.new(col:Lerp(DARK, 0.25), DARK) }, c)
+			stroke(c, r.variant.id ~= "Normal" and r.variant.color or col, r.variant.id ~= "Normal" and 4 or 2.5)
+			local sc = make("UIScale", { Scale = 0 }, c)
+			local grande = ch > 100
+			label({ Text = (r.variant.icono ~= "" and r.variant.icono .. " " or "") .. r.pet.name, Size = UDim2.new(1, -8, 0, grande and 22 or 15),
+				Position = UDim2.new(0, 4, 1, grande and -48 or -19), ZIndex = 3 }, c)
+			if grande then
+				label({ Text = rar.label, Size = UDim2.new(1, -8, 0, 17), Position = UDim2.new(0, 4, 1, -24), TextColor3 = col, ZIndex = 3 }, c)
+			end
+			local plantilla = Modelos3D and Modelos3D.Get(r.pet.name, 1)
+			if plantilla then
+				local vf = PetVisuals3D.Viewport(plantilla, { Size = UDim2.new(1, -4, 1, grande and -52 or -20), Position = UDim2.fromOffset(2, 2) }, "Normal")
+				if r.variant.id ~= "Normal" then -- teñida: el cristal del Diamante se ve roto en miniatura
+					vf.ImageColor3 = r.variant.color
+				end
+				vf.Parent = c
+			else
+				label({ Text = r.pet.icon or "🐾", Size = UDim2.new(1, 0, 1, -54), ZIndex = 2 }, c)
+			end
+			tween(sc, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+			if (rar.tier or 0) >= 4 then
+				flash(col, 0.35)
+				task.wait(0.35)
+			end
+			task.wait(#orden > 10 and 0.03 or 0.12)
+		end
+		titulo.Text = "¡" .. #lista .. " criaturas!"
+		label({ Text = "🎒 " .. guardadas .. " guardadas" .. (monedas > 0 and ("  ·  💰 " .. (#lista - guardadas) .. " vendidas por " .. Formulas.Abbrev(monedas)) or ""),
+			Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 512), TextColor3 = Color3.fromRGB(225, 215, 245) }, marco)
+		local listo = false
+		button(marco, "¡Genial!", GREEN, UDim2.fromOffset(220, 48), UDim2.fromOffset(390, 544), function()
+			listo = true
+		end)
+		local w1 = os.clock()
+		while not listo and os.clock() - w1 < 25 do
+			task.wait(0.1)
+		end
+	end)
+	if not ok then
+		warn("[TiendaCliente] varios huevos: " .. tostring(err))
+	end
+	velo:Destroy()
+	hud.Visible = true
+	for _, g in ipairs(ocultas) do
+		g.Enabled = true
+	end
+	PrioridadUI.Bloquear("VariosHuevos", false)
+	opening = false
+	task.spawn(pcall, function()
+		TiendaFunc:InvokeServer("huevoFin", ultimo)
+	end)
+	if wasOpen then
+		openShop("Huevos")
+	end
+end
+
 -- Solo en Studio: prueba visual de la apertura con una rareza elegida (no da nada; el servidor no interviene)
 if RunService:IsStudio() then
 	local prueba = Instance.new("BindableEvent")
@@ -1847,6 +2308,9 @@ DataUpdated.OnClientEvent:Connect(function(snap)
 		coins = snap.Coins
 		coinLbl.Text = "💰 " .. Formulas.Abbrev(coins)
 	end
+	if snap.Pets then
+		HV.mascotas = #snap.Pets -- para avisar si no caben las de una compra de varios huevos
+	end
 	if snap.FichasEvento then
 		fichas = snap.FichasEvento
 	end
@@ -1928,7 +2392,7 @@ game:GetService("ProximityPromptService").PromptTriggered:Connect(function(promp
 	if opening then
 		return -- durante la apertura de un huevo no se abre la tienda
 	end
-	eggAccess = tab == "Huevos" -- solo las incubadoras dan acceso a los huevos
+	eggAccess = tab == "Huevos" or not T.HuevosSoloEnIncubadora
 	if shopOpen then
 		currentTab = tab
 		renderTab()

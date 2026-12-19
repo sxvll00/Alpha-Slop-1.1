@@ -38,7 +38,7 @@ local INFO = {
 		funcion = "Mejoras con Robux para ir más rápido", compra = "x2 Suerte, x2 Monedas, Huevo Cósmico, saco de monedas",
 		vende = "—" },
 	{ k = "TiendaMonedas", icon = "💰", tipo = "TIENDA DE MONEDAS", color = rgb(255, 204, 51),
-		funcion = "Gasta tus monedas en objetos para lanzar", compra = "Lanzables y objetos de la tienda",
+		funcion = "Gasta tus monedas en huevos y mejoras", compra = "Huevos, boosts, comida y decoración",
 		vende = "—" },
 	{ k = "Puesto_Auto", icon = "🤖", tipo = "PASES DE JUEGO", color = rgb(60, 200, 255),
 		funcion = "Automatiza el lanzamiento o el entrenamiento", compra = "Auto-lanzar y Auto-entrenar (Robux)", vende = "—" },

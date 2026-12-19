@@ -447,12 +447,12 @@ Config.Evolution = {
 }
 
 -- ===================== MONEDAS =====================
--- Cada lanzamiento da monedas = max(1, floor(sqrt(puntuación) * CoinMult)). Sirven para comprar objetos lanzables.
+-- Cada lanzamiento da monedas = max(1, floor(sqrt(puntuación) * CoinMult)). Sirven para huevos, boosts, comida, máquinas y granja.
 Config.CoinMult = 1
 
 -- ===================== OBJETOS LANZABLES =====================
 -- luck: multiplica la suerte (se aplica DESPUÉS del tope MaxLuck). height: multiplica la altura.
--- cost en monedas. El orden importa: solo puedes comprar el siguiente de la lista.
+-- ALPHA 1.4: YA NO SE VENDEN. La lista se queda porque ThrowableLevel guardado apunta aquí: quien compró alguno conserva su bonus.
 Config.Throwables = {
 	{ id = "Huevo",          icon = "🥚", cost = 0,         luck = 1.00, height = 1.00, color = Color3.fromRGB(255, 240, 200) },
 	{ id = "Caja",           icon = "📦", cost = 500,       luck = 1.15, height = 1.10, color = Color3.fromRGB(160, 110, 60) },
@@ -765,6 +765,9 @@ Config.Tienda = {
 		{ id = "Dorado",    nombre = "🥇 Huevo Dorado",    desc = "x8 suerte · variantes x4 · Raro+",     suerte = 8,  variantes = 4, minRareza = 1, minimo = 4000,  segIngreso = 1500, color = Color3.fromRGB(255, 205, 50) },
 		{ id = "Cosmico",   nombre = "🌌 Huevo Cósmico",   desc = "x20 suerte · variantes x8 · Súper Raro+", suerte = 20, variantes = 8, minRareza = 3, minimo = 25000, segIngreso = 6000, color = Color3.fromRGB(170, 90, 255) },
 	},
+	-- ALPHA 1.4: cuántos huevos se pueden abrir o regalar de una vez, y si hay que estar junto a la incubadora para comprarlos.
+	Cantidades = { 1, 3, 10, 50 },
+	HuevosSoloEnIncubadora = false, -- true = como antes: solo se compran al lado de la incubadora
 	-- Huevo de evento: solo durante un evento. Se abre gratis con fichas (se recogen en el lobby) o pagando monedas.
 	HuevoEvento = { nombre = "🎉 Huevo de Evento", desc = "Siempre variante Festiva 🎉 · x5 suerte", suerte = 5, minimo = 1500, segIngreso = 600,
 		color = Color3.fromRGB(255, 140, 60) },

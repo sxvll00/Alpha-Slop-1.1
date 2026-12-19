@@ -575,94 +575,11 @@ do
 	label({ Text = "", Name = "Cuenta", Size = UDim2.fromScale(1, 1), ZIndex = 4, TextColor3 = Theme.Outline, TextStrokeTransparency = 1 }, misDot)
 
 	local body = window("misiones", "📜 Tu progreso", Theme.Gold, 480)
-	-- Fase M: pestañas de misiones de hoy y logros. Fase R: tercera pestaña con el índice de criaturas.
-	local tabHoy = button("📅 Hoy", Theme.Gold, { Size = UDim2.new(1 / 3, -7, 0, 38), ZIndex = 22 }, body)
-	local tabLog = button("🏆 Logros", Theme.PanelSoft, { Size = UDim2.new(1 / 3, -7, 0, 38), Position = UDim2.new(1 / 3, 3, 0, 0), ZIndex = 22 }, body)
-	local tabIdx = button("📖 Índice", Theme.PanelSoft, { Size = UDim2.new(1 / 3, -7, 0, 38), Position = UDim2.new(2 / 3, 7, 0, 0), ZIndex = 22 }, body)
+	-- Fase M: pestañas de misiones de hoy y logros. ALPHA 1.4: el índice tiene ventana propia (IndiceCliente).
+	local tabHoy = button("📅 Hoy", Theme.Gold, { Size = UDim2.new(0.5, -5, 0, 38), ZIndex = 22 }, body)
+	local tabLog = button("🏆 Logros", Theme.PanelSoft, { Size = UDim2.new(0.5, -5, 0, 38), Position = UDim2.new(0.5, 5, 0, 0), ZIndex = 22 }, body)
 	for _, d in ipairs(tabHoy:GetDescendants()) do if d:IsA("TextLabel") then d.ZIndex = 23 end end
 	for _, d in ipairs(tabLog:GetDescendants()) do if d:IsA("TextLabel") then d.ZIndex = 23 end end
-	for _, d in ipairs(tabIdx:GetDescendants()) do if d:IsA("TextLabel") then d.ZIndex = 23 end end
-	local idxScroll = make("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 48), BackgroundTransparency = 1,
-		ZIndex = 21, Visible = false, ScrollBarThickness = 8, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
-		BorderSizePixel = 0 }, body)
-	make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, idxScroll)
-	local idxFirma = nil -- solo se repinta si cambia lo descubierto
-	local function premioZona(i)
-		local cfg = X.Indice or { Base = 1000, Exp = 1.6 }
-		return math.floor(cfg.Base * i ^ cfg.Exp / 100 + 0.5) * 100
-	end
-	local function pintaIndice(s)
-		local ind = type(s.indice) == "table" and s.indice or {}
-		local zonas = type(s.indiceZonas) == "table" and s.indiceZonas or {}
-		local total, tengo = 0, 0
-		for _, b in ipairs(Config.Biomes) do
-			for _, p in ipairs(b.pets) do
-				total += 1
-				if ind[p.name] then
-					tengo += 1
-				end
-			end
-		end
-		tabIdx:FindFirstChildWhichIsA("TextLabel").Text = "📖 Índice " .. tengo .. "/" .. total
-		local nz = 0
-		for _ in pairs(zonas) do
-			nz += 1
-		end
-		local firma = tengo .. "|" .. nz
-		if firma == idxFirma then
-			return
-		end
-		idxFirma = firma
-		for _, c in ipairs(idxScroll:GetChildren()) do
-			if c:IsA("Frame") then
-				c:Destroy()
-			end
-		end
-		-- Fase S: al final, las criaturas de evento (sin premio de zona)
-		local secciones = {}
-		for i, b in ipairs(Config.Biomes) do
-			table.insert(secciones, { b = b, i = i })
-		end
-		for _, b in ipairs(Config.EventBiomes or {}) do
-			table.insert(secciones, { b = b, evento = true })
-		end
-		for orden, sx in ipairs(secciones) do
-			local b, i = sx.b, sx.i or orden
-			local n = 0
-			for _, p in ipairs(b.pets) do
-				if ind[p.name] then
-					n += 1
-				end
-			end
-			local hecha = not sx.evento and zonas[tostring(i)] == true
-			local sec = make("Frame", { Size = UDim2.new(1, -12, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = orden,
-				BackgroundColor3 = hecha and rgb(30, 70, 50) or Theme.PanelSoft, ZIndex = 22 }, idxScroll)
-			corner(sec, 12)
-			stroke(sec, hecha and Theme.Green or Theme.Outline, 3)
-			make("UIPadding", { PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10),
-				PaddingRight = UDim.new(0, 10) }, sec)
-			make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, sec)
-			label({ Text = (b.icon or "🌍") .. " " .. (b.nombre or ("Zona " .. i)) .. "   " .. n .. "/" .. #b.pets
-					.. (sx.evento and "   · 🎉 de evento" or hecha and "   ✅ 💰 " .. abbrev(premioZona(i)) or ("   · completa: 💰 " .. abbrev(premioZona(i)))),
-				Size = UDim2.new(1, 0, 0, 26), LayoutOrder = 0, ZIndex = 23, TextXAlignment = Enum.TextXAlignment.Left,
-				TextColor3 = hecha and Theme.Green or Theme.White }, sec)
-			local grid = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
-				LayoutOrder = 1, ZIndex = 22 }, sec)
-			make("UIGridLayout", { CellSize = UDim2.fromOffset(98, 62), CellPadding = UDim2.fromOffset(6, 6), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
-			for k, p in ipairs(b.pets) do
-				local tiene = ind[p.name] == true
-				local rar = Config.Rarities[p.rarity]
-				local col = rar and rar.color or Theme.Muted
-				local card = make("Frame", { BackgroundColor3 = tiene and Theme.Panel or rgb(18, 18, 30), LayoutOrder = k, ZIndex = 23 }, grid)
-				corner(card, 10)
-				stroke(card, tiene and col or Theme.Outline, 2)
-				label({ Text = tiene and (p.icon or "🐾") or "❓", Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 4), ZIndex = 24,
-					TextStrokeTransparency = 1, TextTransparency = tiene and 0 or 0.5 }, card)
-				label({ Text = tiene and p.name or "???", Size = UDim2.new(1, -6, 0, 20), Position = UDim2.fromOffset(3, 37), ZIndex = 24,
-					Font = Theme.Body, TextColor3 = tiene and col or Theme.Muted }, card)
-			end
-		end
-	end
 	local rows = make("Frame", { Size = UDim2.new(1, 0, 1, -110), Position = UDim2.fromOffset(0, 48), BackgroundTransparency = 1, ZIndex = 21 }, body)
 	local logScroll = make("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -56), Position = UDim2.fromOffset(0, 48), BackgroundTransparency = 1,
 		ZIndex = 21, Visible = false, ScrollBarThickness = 8, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(),
@@ -730,7 +647,6 @@ do
 				TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = Theme.Muted }, card)
 		end
 		tabLog:FindFirstChildWhichIsA("TextLabel").Text = "🏆 Logros " .. nLog .. "/" .. #(s.logros or {})
-		pcall(pintaIndice, s)
 		pie.Text = s.bonus and "🌟 ¡Premio extra conseguido!" or ("🌟 Completa las " .. #s.lista .. " y ganas " .. abbrev(s.bonusCoins or 0) .. " más")
 		local faltan = #s.lista - hechas
 		misDot.Visible = faltan > 0
@@ -744,19 +660,14 @@ do
 		local hoy = cual == "hoy"
 		rows.Visible, pie.Visible, reloj.Visible = hoy, hoy, hoy
 		logScroll.Visible = cual == "logros"
-		idxScroll.Visible = cual == "indice"
 		tabHoy.BackgroundColor3 = hoy and Theme.Gold or Theme.PanelSoft
 		tabLog.BackgroundColor3 = cual == "logros" and Theme.Gold or Theme.PanelSoft
-		tabIdx.BackgroundColor3 = cual == "indice" and Theme.Gold or Theme.PanelSoft
 	end
 	tabHoy.Activated:Connect(function()
 		verTab("hoy")
 	end)
 	tabLog.Activated:Connect(function()
 		verTab("logros")
-	end)
-	tabIdx.Activated:Connect(function()
-		verTab("indice")
 	end)
 	misBtn.Activated:Connect(function()
 		open("misiones")

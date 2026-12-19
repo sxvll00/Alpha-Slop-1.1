@@ -36,7 +36,6 @@ local RebirthFunc      = makeRemote("RemoteFunction", "Rebirth")
 local EquipFunc        = makeRemote("RemoteFunction", "EquipPet")
 local FuseFunc         = makeRemote("RemoteFunction", "FusePet")
 local SetBiomeFunc     = makeRemote("RemoteFunction", "SetBiome")
-local BuyThrowableFunc = makeRemote("RemoteFunction", "BuyThrowable")
 local SetAutoFunc      = makeRemote("RemoteFunction", "SetAuto")
 local GetDataFunc      = makeRemote("RemoteFunction", "GetData")
 local FarmPetFunc      = makeRemote("RemoteFunction", "ToggleFarmPet")
@@ -482,7 +481,6 @@ local function snapshot(player)
 		return nil
 	end
 	local throwable = Config.Throwables[data.ThrowableLevel]
-	local nextThrowable = Config.Throwables[data.ThrowableLevel + 1]
 	local height = Formulas.Height(data.Fuerza, data.Agilidad) * throwable.height
 	local breakFactor = Formulas.BreakFactor(data.Dureza)
 	local score = Formulas.ThrowScore(height, breakFactor)
@@ -498,7 +496,6 @@ local function snapshot(player)
 		Equipped = data.Equipped,
 		Coins = data.Coins,
 		Throwable = throwable.id,
-		NextThrowable = nextThrowable and { id = nextThrowable.id, cost = nextThrowable.cost } or nil,
 		AutoTrain = autoTrain[player],
 		AutoThrow = autoThrow[player] == true,
 		-- Derivados
@@ -966,8 +963,7 @@ ThrowFunc.OnServerInvoke = function(player)
 	return { ok = false, reason = "pasillo" }
 end
 
--- ===================== OBJETOS LANZABLES =====================
--- Compra el siguiente objeto de la lista (siempre se usa el mejor comprado).
+-- ===================== MÁQUINAS =====================
 -- ⛏️ Mejorar el rango de mineral de las máquinas de una stat (Hierro → Bronce → ... → Diamante)
 local MejorarMaquinaFunc = makeRemote("RemoteFunction", "MejorarMaquina")
 MejorarMaquinaFunc.OnServerInvoke = function(player, statName)
@@ -993,27 +989,6 @@ MejorarMaquinaFunc.OnServerInvoke = function(player, statName)
 	player:SetAttribute("Maquina" .. statName, rango + 1)
 	push(player)
 	return true, siguiente.nombre
-end
-
-BuyThrowableFunc.OnServerInvoke = function(player)
-	if tooFast(player, "lanzable", 0.3) then
-		return false, "Espera un momento"
-	end
-	local data = DataManager.Get(player)
-	if not data then
-		return false, "Sin datos"
-	end
-	local nextT = Config.Throwables[data.ThrowableLevel + 1]
-	if not nextT then
-		return false, "Ya tienes el mejor objeto"
-	end
-	if data.Coins < nextT.cost then
-		return false, "Te faltan " .. Formulas.Abbrev(nextT.cost - data.Coins) .. " monedas"
-	end
-	data.Coins -= nextT.cost
-	data.ThrowableLevel += 1
-	push(player)
-	return true, "¡Ahora lanzas: " .. nextT.id .. "!"
 end
 
 -- ===================== REBIRTH =====================
